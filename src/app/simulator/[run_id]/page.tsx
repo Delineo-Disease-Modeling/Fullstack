@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ComparisonSummary from '@/components/comparison-summary';
 import EditDeleteActions from '@/components/edit-delete-actions';
+import InterventionCost from '@/components/intervention-cost';
 import LoginModal from '@/components/login-modal';
 import OutputGraphs from '@/components/outputgraphs';
 import PersonPathPanel from '@/components/person-path-panel';
@@ -743,6 +744,12 @@ export default function SimulatorRun() {
                   : [])
               ]}
             />
+            {baselineId != null && (
+              <InterventionCost
+                interventionSimId={interventionSimId}
+                baselineSimId={baselineId}
+              />
+            )}
           </section>
         )}
 
