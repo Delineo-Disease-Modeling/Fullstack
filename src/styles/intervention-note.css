@@ -1,0 +1,37 @@
+.intervention_note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.intervention_note_item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.intervention_note_number {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid rgba(47, 53, 64, 0.35);
+  border-radius: 8px;
+  color: var(--color-text-main);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+.intervention_note_hint {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}

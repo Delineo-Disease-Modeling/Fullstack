@@ -824,6 +824,7 @@ export default function SimulatorRun() {
           baselineSimId={baselineId}
           disabledPoiSimId={disabledSimId}
           selected_loc={selectedLoc}
+          startDate={selectedZone.start_date}
           onReset={onReset}
         />
 

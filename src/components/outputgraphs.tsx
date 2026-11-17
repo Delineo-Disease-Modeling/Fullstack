@@ -11,6 +11,8 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,8 +24,16 @@ import {
   currentInfectionsAtPoint,
   fetchChartData
 } from '@/lib/chartdata-client';
+import {
+  type InterventionMarker,
+  interventionMarkers
+} from '@/lib/intervention-markers';
 import type { ChartData, DataPoint } from '@/lib/simulation-data';
+import { useRunInterventions } from '@/lib/use-run-interventions';
+import { type WeekendBand, weekendBands } from '@/lib/weekend-bands';
 import { CustomTooltip } from './customtooltip';
+import InterventionNote from './intervention-note';
+import WeekendNote, { WEEKEND_FILL } from './weekend-note';
 
 import '@/styles/outputgraphs.css';
 import Button from './ui/button';
@@ -178,12 +188,16 @@ function ChartLines({
   data,
   seriesDefs,
   hiddenLines,
-  yAxisLabel = 'People'
+  yAxisLabel = 'People',
+  markers = [],
+  weekends = []
 }: {
   data: DataPoint[];
   seriesDefs: SeriesDef[];
   hiddenLines: Set<string>;
   yAxisLabel?: string;
+  markers?: InterventionMarker[];
+  weekends?: WeekendBand[];
 }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -217,6 +231,45 @@ function ChartLines({
           axisLine={{ stroke: 'rgba(47, 53, 64, 0.28)' }}
         />
         <Tooltip content={CustomTooltip} />
+        {weekends.map((band) => (
+          <ReferenceArea
+            key={band.from}
+            x1={band.from}
+            x2={band.to}
+            fill={WEEKEND_FILL}
+            fillOpacity={1}
+            stroke="none"
+            ifOverflow="hidden"
+          />
+        ))}
+        {markers.map((marker, index) => (
+          <ReferenceLine
+            key={marker.time}
+            x={marker.at}
+            stroke="rgba(47, 53, 64, 0.55)"
+            strokeDasharray="4 4"
+            label={
+              marker.row === null
+                ? undefined
+                : {
+                    // Only the number is drawn on the line: a name can be
+                    // wider than the room left on a narrow chart. The names
+                    // are listed under the chart (InterventionNote).
+                    value: String(index + 1),
+                    position:
+                      marker.side === 'left'
+                        ? 'insideTopRight'
+                        : 'insideTopLeft',
+                    fill: '#475569',
+                    fontSize: 11,
+                    // Lines a few hours apart sit a few pixels apart, so a
+                    // label near an earlier one drops to a free row (see the
+                    // marker's row).
+                    dy: marker.row * 13
+                  }
+            }
+          />
+        ))}
         {seriesDefs
           .filter((series) => series.halo)
           .map((series) => (
@@ -265,6 +318,11 @@ interface OutputGraphsProps {
   baselineSimId?: number | null;
   disabledPoiSimId?: number | null;
   selected_loc: { id: string; label: string; type: string } | null;
+  // The run's start date (the zone's `start_date`), which says which hours of
+  // the chart are a weekend. Without it no weekend is shaded. Every chart uses
+  // it, a compared baseline's too: the compared runs are over the same zone,
+  // which the page does not check.
+  startDate?: string | null;
   onReset: () => void;
 }
 
@@ -443,6 +501,7 @@ export default function OutputGraphs({
   baselineSimId,
   disabledPoiSimId,
   selected_loc,
+  startDate,
   onReset
 }: OutputGraphsProps) {
   const [requestedChartType, setRequestedChartType] =
@@ -457,6 +516,10 @@ export default function OutputGraphs({
   const [lineVisibilityOverrides, setLineVisibilityOverrides] = useState<
     Map<string, boolean>
   >(new Map());
+  const { interventionsBySim, rememberInterventions } = useRunInterventions(
+    { simId, baselineSimId, disabledPoiSimId },
+    selected_loc ? `${selected_loc.type}:${selected_loc.id}` : null
+  );
 
   useEffect(() => {
     setChartData(null);
@@ -505,6 +568,7 @@ export default function OutputGraphs({
         if (signal.aborted) return;
         setProcessing(false);
         setChartData(primary);
+        rememberInterventions(simId, primary);
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
         console.error(err);
@@ -520,14 +584,26 @@ export default function OutputGraphs({
       if (signal.aborted) return;
       if (baseline) {
         setBaselineData(baseline);
+        if (baselineSimId != null) {
+          rememberInterventions(baselineSimId, baseline);
+        }
       }
       if (disabledPoi) {
         setDisabledPoiData(disabledPoi);
+        if (disabledPoiSimId != null) {
+          rememberInterventions(disabledPoiSimId, disabledPoi);
+        }
       }
     })();
 
     return () => controller.abort();
-  }, [simId, baselineSimId, disabledPoiSimId, selected_loc]);
+  }, [
+    simId,
+    baselineSimId,
+    disabledPoiSimId,
+    selected_loc,
+    rememberInterventions
+  ]);
 
   const hasBaseline = baselineSimId != null && baselineData != null;
   const hasDisabledPoi = disabledPoiSimId != null && disabledPoiData != null;
@@ -754,6 +830,42 @@ export default function OutputGraphs({
     [hiddenLines]
   );
 
+  // The lines for a run's interventions, within the hours that chart plots. In a
+  // chart that overlays the baseline on the selected run, the lines are the
+  // selected run's.
+  const markersFor = (id: number | null | undefined, data: DataPoint[]) =>
+    id == null || !(id in interventionsBySim)
+      ? []
+      : interventionMarkers(
+          { interventions: interventionsBySim[id] },
+          data.map((point) => point.time)
+        );
+  const splitChartSimId = (key: ScenarioKey) =>
+    key === 'baseline'
+      ? baselineSimId
+      : key === 'disabledPoi'
+        ? disabledPoiSimId
+        : simId;
+  const mergedMarkers = markersFor(simId, mergedData);
+
+  // The weekends within the hours each chart plots (every chart of a run shares
+  // the run's start date).
+  const bandsFor = (data: DataPoint[]) =>
+    weekendBands(
+      startDate,
+      data.map((point) => point.time)
+    );
+  const mergedBands = bandsFor(mergedData);
+  const splitBands = new Map(
+    splitCharts.map((chart) => [chart.key, bandsFor(chart.data)])
+  );
+  // Recharts draws no reference area while every line is hidden (the chart has
+  // no y range then), so the caption waits for a visible line as well.
+  const anyWeekend =
+    legendSeriesDefs.some((series) => !hiddenLines.has(series.key)) &&
+    (mergedBands.length > 0 ||
+      [...splitBands.values()].some((bands) => bands.length > 0));
+
   return (
     <div className="outputgraphs_container">
       <section className="outputgraph_chart">
@@ -839,6 +951,10 @@ export default function OutputGraphs({
                     chart.data,
                     seriesDefs
                   );
+                  const chartMarkers = markersFor(
+                    splitChartSimId(chart.key),
+                    chart.data
+                  );
 
                   return (
                     <section
@@ -854,22 +970,31 @@ export default function OutputGraphs({
                           seriesDefs={chartSeriesDefs}
                           hiddenLines={hiddenLines}
                           yAxisLabel={yAxisLabel}
+                          markers={chartMarkers}
+                          weekends={splitBands.get(chart.key)}
                         />
                       </div>
+                      <InterventionNote markers={chartMarkers} />
                     </section>
                   );
                 })}
               </div>
             ) : (
-              <div className="outputgraph_plot">
-                <ChartLines
-                  data={mergedData}
-                  seriesDefs={legendSeriesDefs}
-                  hiddenLines={hiddenLines}
-                  yAxisLabel={yAxisLabel}
-                />
-              </div>
+              <>
+                <div className="outputgraph_plot">
+                  <ChartLines
+                    data={mergedData}
+                    seriesDefs={legendSeriesDefs}
+                    hiddenLines={hiddenLines}
+                    yAxisLabel={yAxisLabel}
+                    markers={mergedMarkers}
+                    weekends={mergedBands}
+                  />
+                </div>
+                <InterventionNote markers={mergedMarkers} />
+              </>
             )}
+            {anyWeekend && <WeekendNote />}
             <SeriesLegend
               seriesDefs={legendSeriesDefs}
               hiddenLines={hiddenLines}

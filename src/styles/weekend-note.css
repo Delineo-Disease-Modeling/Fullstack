@@ -1,0 +1,17 @@
+.weekend_note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.weekend_note_swatch {
+  flex: none;
+  width: 18px;
+  height: 12px;
+  border: 1px solid rgba(47, 53, 64, 0.2);
+  border-radius: 2px;
+}
