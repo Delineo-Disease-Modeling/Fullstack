@@ -1,0 +1,167 @@
+/* "Where infections happen": a stacked chart of new infections by day, with the
+   settings listed in a table under it. The section itself reuses the heatmap's
+   classes (hotspot_heatmap_*), so only what is new is styled here. */
+
+.settings_headline {
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.settings_chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings_chart_plot {
+  min-width: 0;
+}
+
+.settings_chart_axis {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.settings_legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-main);
+  font-size: 12.5px;
+}
+
+.settings_legend_item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings_swatch {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.settings_legend_item .settings_swatch {
+  margin-right: 0;
+}
+
+.settings_table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings_table th,
+.settings_table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(31, 41, 55, 0.08);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.settings_table thead th {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.settings_table th:first-child,
+.settings_table_text {
+  text-align: left;
+}
+
+.settings_table tbody th {
+  color: var(--color-text-main);
+  font-weight: 600;
+}
+
+.settings_in_rest {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.settings_groups {
+  font-size: 12.5px;
+  color: var(--color-text-main);
+}
+
+.settings_groups summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.settings_groups ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+
+.settings_tooltip {
+  min-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid rgba(31, 41, 55, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 4px 14px rgba(31, 41, 55, 0.14);
+  font-size: 12.5px;
+  color: var(--color-text-main);
+}
+
+.settings_tooltip_title {
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.settings_tooltip_row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.6;
+}
+
+.settings_tooltip_key {
+  width: 14px;
+  height: 3px;
+  flex-shrink: 0;
+  border-radius: 2px;
+}
+
+.settings_tooltip_name {
+  color: var(--color-text-muted);
+}
+
+.settings_tooltip_total {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(31, 41, 55, 0.1);
+  color: var(--color-text-muted);
+}
+
+.settings_chart_title {
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Two charts side by side on a wide panel, one above the other on a narrow one. */
+.settings_pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px 18px;
+  min-width: 0;
+}
