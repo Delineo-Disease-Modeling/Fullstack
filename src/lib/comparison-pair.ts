@@ -28,7 +28,16 @@ export type ComparisonRun = {
   timesteps: readonly number[];
   // false for runs without per-place incidence (older runs): null is not zero.
   hasIncidence: boolean;
+  // The whole-run new infections the manifest lists (at home, and per place),
+  // or null when it has none or a malformed list. The by-day views check their
+  // days against it.
+  incidence: ComparisonIncidence | null;
   metadata: Readonly<Record<string, unknown>> | null;
+};
+
+export type ComparisonIncidence = {
+  home: number;
+  places: Record<string, number>;
 };
 
 export type ComparisonRuns = {
@@ -40,6 +49,31 @@ export type ComparisonRuns = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+// The manifest's `incidence`: a home count and a count per place, all finite and
+// not negative. Anything else is "no usable list", never a partial one.
+function readIncidence(value: unknown): ComparisonIncidence | null {
+  if (!isRecord(value) || !isCount(value.home) || !isRecord(value.places)) {
+    return null;
+  }
+  const places: Record<string, number> = {};
+  for (const [id, count] of Object.entries(value.places)) {
+    if (!isCount(count)) return null;
+    // defineProperty, not assignment: a place id "__proto__" must become a
+    // property like any other, not set the prototype and vanish.
+    Object.defineProperty(places, id, {
+      value: count,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+  return { home: value.home, places };
 }
 
 const RUN_ID = /^\d{1,15}$/;
@@ -130,6 +164,7 @@ export function normalizeManifest(
     places,
     timesteps: timesteps as number[],
     hasIncidence: isRecord(data.incidence),
+    incidence: readIncidence(data.incidence),
     metadata: isRecord(data.metadata) ? data.metadata : null
   };
 }

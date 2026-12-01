@@ -23,6 +23,8 @@ import HotspotHeatmap from './hotspot-heatmap';
 import NeighborhoodRates from './neighborhood-rates';
 import NoSpreadNotice from './no-spread-notice';
 import SeedCheck from './seed-check';
+import WhereInfectionsCompare from './where-infections-compare';
+import WhereInfectionsHappen from './where-infections-happen';
 
 const TOP_N = 10;
 // Time windows offered besides "Whole run", in hours.
@@ -863,6 +865,9 @@ export default function PoiRankings({
             />
           </div>
         )}
+        {compareActive && comparisonRuns && comparability?.ok && (
+          <WhereInfectionsCompare runs={comparisonRuns} />
+        )}
         {windowSupported && !compareActive && (
           <>
             <HotspotHeatmap
@@ -871,6 +876,12 @@ export default function PoiRankings({
               places={papdata?.places ?? null}
               wholeRun={incidence}
               view={activeView}
+            />
+            <WhereInfectionsHappen
+              simId={simId ?? null}
+              timesteps={timesteps}
+              places={papdata?.places ?? null}
+              wholeRun={incidence}
             />
             <FacilityHours
               simId={simId ?? null}
