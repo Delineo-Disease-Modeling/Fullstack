@@ -421,6 +421,8 @@
 .scenario_zone_list {
   display: flex;
   flex-direction: column;
+  /* The site's list styles centre list items; every row is the full width. */
+  align-items: stretch;
   margin: 0;
   padding: 0;
   list-style: none;
