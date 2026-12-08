@@ -116,3 +116,78 @@ model DmpMatrix {
   user_id     String?
   user        User?    @relation(references: [id], fields: [user_id], onDelete: SetNull)
 }
+
+// Shared raw Overpass tile cache. Empty successful responses are valid entries.
+model OsmTile {
+  id           String   @id @default(uuid())
+  kind         String
+  tileX        Int
+  tileY        Int
+  tileSize     String
+  queryVersion Int
+  payload      Json     @db.JsonB
+  elementCount Int
+  fetchedAt    DateTime
+  source       String
+
+  @@unique([kind, tileX, tileY, tileSize, queryVersion])
+}
+
+// Shared ACS responses; query identity excludes credentials.
+model Census {
+  id        String   @id @default(uuid())
+  year      Int
+  dataset   String
+  queryKey  String
+  query     Json     @db.JsonB
+  payload   Json     @db.JsonB
+  sourceUrl String
+  fetchedAt DateTime
+
+  @@unique([year, dataset, queryKey])
+}
+
+// Original compressed TIGER archives, not per-feature rows.
+model GeographyShapefiles {
+  id            String   @id @default(uuid())
+  kind          String
+  scope         String
+  releaseYear   Int
+  geographyYear Int
+  payload       Bytes
+  sourceUrl     String
+  fetchedAt     DateTime
+
+  @@unique([kind, scope, releaseYear, geographyYear])
+}
+
+model Lodes {
+  id                 String          @id @default(uuid())
+  release            String
+  year               Int
+  jobType            String
+  geographyYear      Int
+  workplaceState     String
+  preparationVersion Int
+  status             String
+  owner              String?
+  heartbeatAt        DateTime
+  completedAt        DateTime?
+  sources            Json            @db.JsonB
+  error              String?
+  flowCount          Int             @default(0)
+  counts             LodesJobCount[]
+
+  @@unique([release, year, jobType, geographyYear, workplaceState, preparationVersion])
+}
+
+model LodesJobCount {
+  datasetId String
+  homeCbg   String
+  workCbg   String
+  jobs      BigInt
+  dataset   Lodes  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@id([datasetId, homeCbg, workCbg])
+  @@index([datasetId, workCbg])
+}

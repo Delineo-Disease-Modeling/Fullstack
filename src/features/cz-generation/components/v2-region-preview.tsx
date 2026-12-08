@@ -3,15 +3,20 @@
 import dynamic from 'next/dynamic';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getClusteringProgressUrl,
+  startV2MapPreparation,
+  startV2AgentGeneration,
   startV2PopulationPreparation,
   startV2RegionPreview
 } from '@/features/cz-generation/api';
 import type {
   V2CensusPreparation,
+  V2MapPreparation,
+  V2AgentGeneration,
   V2RegionPreview
 } from '@/features/cz-generation/types';
 
+import { useV2Job, waitForJob } from '../hooks/use-v2-job';
+import { V2MapDownloadsSummary, V2MapSummary } from './v2-map-summary';
 import { V2PopulationSummary } from './v2-population-summary';
 
 const CBGMap = dynamic(() => import('@/components/cbg-map'), { ssr: false });
@@ -21,106 +26,21 @@ function formatCoverage(value: number | null) {
   return value === null ? 'No external jobs' : `${(value * 100).toFixed(1)}%`;
 }
 
-function waitForJob<T>(
-  id: number,
-  signal: AbortSignal,
-  onProgress: (message: string, progress: number) => void,
-  stage: 'region' | 'census'
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new Error('Preview cancelled.'));
-      return;
-    }
-    const events = new EventSource(getClusteringProgressUrl(id));
-    let settled = false;
-    let timeout: number | undefined;
-    const finish = (callback: () => void) => {
-      if (settled) return;
-      settled = true;
-      events.close();
-      window.clearTimeout(timeout);
-      signal.removeEventListener('abort', cancel);
-      callback();
-    };
-    const cancel = () => finish(() => reject(new Error('Preview cancelled.')));
-    const resetTimeout = () => {
-      window.clearTimeout(timeout);
-      timeout = window.setTimeout(
-        () =>
-          finish(() =>
-            reject(
-              new Error(
-                'No progress received for 15 minutes. Please retry; completed data preparation will be reused.'
-              )
-            )
-          ),
-        15 * 60 * 1000
-      );
-    };
-    resetTimeout();
-    signal.addEventListener('abort', cancel, { once: true });
-    events.onerror = () =>
-      finish(() =>
-        reject(
-          new Error('Region progress connection was interrupted. Please retry.')
-        )
-      );
-    events.onmessage = (event) => {
-      if (settled) return;
-      try {
-        const payload = JSON.parse(event.data);
-        resetTimeout();
-        if (payload.error) {
-          finish(() =>
-            reject(new Error(payload.message || 'Region generation failed.'))
-          );
-          return;
-        }
-        onProgress(
-          String(payload.message || 'Preparing region...'),
-          Number(payload.progress) || 0
-        );
-        if (payload.done) {
-          const result = payload.result;
-          const valid =
-            stage === 'region'
-              ? Array.isArray(result?.cluster) &&
-                result.geojson?.features &&
-                Number.isFinite(result.size) &&
-                result.region_metadata?.method === 'v2'
-              : result?.stage === 'census_inputs' &&
-                Array.isArray(result.cluster) &&
-                Number.isFinite(result.summary?.cbg_count) &&
-                result.census?.sources;
-          if (!valid)
-            throw new Error(
-              'The Algorithms service returned an invalid preparation result.'
-            );
-          finish(() => resolve(result as T));
-        }
-      } catch (error) {
-        finish(() =>
-          reject(
-            error instanceof Error
-              ? error
-              : new Error('Invalid region response.')
-          )
-        );
-      }
-    };
-  });
-}
-
 export function V2RegionPreviewPanel() {
   const [zipCode, setZipCode] = useState('');
   const [coveragePercent, setCoveragePercent] = useState('5');
   const [previewId, setPreviewId] = useState<number | null>(null);
-  const [preparing, setPreparing] = useState(false);
-  const [census, setCensus] = useState<V2CensusPreparation | null>(null);
-  const [censusError, setCensusError] = useState('');
-  const [censusStatus, setCensusStatus] = useState('');
-  const [censusProgress, setCensusProgress] = useState(0);
+  const censusJob = useV2Job<V2CensusPreparation>('census');
+  const mapJob = useV2Job<V2MapPreparation>('places');
+  const agentsJob = useV2Job<V2AgentGeneration>('agents');
+  const census = censusJob.result;
+  const preparing = censusJob.running || mapJob.running || agentsJob.running;
+  const [allowIncompleteMap, setAllowIncompleteMap] = useState(false);
+  const ready =
+    !!censusJob.result &&
+    !!mapJob.result &&
+    !mapJob.error &&
+    (mapJob.result.complete || allowIncompleteMap);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -165,8 +85,7 @@ export function V2RegionPreviewPanel() {
     setError('');
     setResult(null);
     setPreviewId(null);
-    setCensus(null);
-    setCensusError('');
+    resetPreparation();
     setStatus('Starting region preview...');
     setProgress(0);
     try {
@@ -204,87 +123,43 @@ export function V2RegionPreviewPanel() {
     }
   }
 
-  async function confirmRegion() {
-    if (!previewId || !result || loading || preparing) return;
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
-    setPreparing(true);
-    setCensus(null);
-    setCensusError('');
-    setCensusStatus('Confirming selection and preparing Census inputs...');
-    setCensusProgress(0);
-    try {
-      const kickoff = await startV2PopulationPreparation(
-        previewId,
-        42,
-        controller.signal
+  function resetPreparation() {
+    setAllowIncompleteMap(false);
+    censusJob.reset();
+    mapJob.reset();
+    agentsJob.reset();
+  }
+
+  function prepareCensus() {
+    if (previewId)
+      void censusJob.run((signal) =>
+        startV2PopulationPreparation(previewId, 42, signal)
       );
-      if (
-        !Number.isInteger(kickoff.clustering_id) ||
-        kickoff.clustering_id <= 0
-      ) {
-        throw new Error('No Census preparation job ID was returned.');
-      }
-      const prepared = await waitForJob<V2CensusPreparation>(
-        kickoff.clustering_id,
-        controller.signal,
-        (message, value) => {
-          setCensusStatus(message);
-          setCensusProgress(Math.min(100, Math.max(0, value)));
-        },
-        'census'
+  }
+
+  function prepareMap() {
+    setAllowIncompleteMap(false);
+    agentsJob.reset();
+    if (previewId)
+      void mapJob.run(
+        (signal) => startV2MapPreparation(previewId, signal),
+        true
       );
-      if (!controller.signal.aborted) {
-        console.groupCollapsed(
-          `[ABM Census] Inputs ready for preview ${prepared.preview_id}`
-        );
-        console.info('Summary', prepared.summary);
-        console.info('Source', prepared.census.sources);
-        if (prepared.census.missing_fields.length > 0) {
-          console.warn('Unavailable Census inputs', prepared.census.missing_fields);
-        }
-        console.info('Confirmed CBGs', prepared.cluster);
-        console.table(
-          Object.entries(prepared.census.block_groups).map(([cbg, block]) => ({
-            cbg,
-            county: block.county_geoid,
-            population: block.population,
-            households: block.households.total_households,
-            householdPopulation: block.residence.household_population,
-            groupQuartersPopulation: block.residence.group_quarters_population,
-            employed: block.employment.civilian_employed,
-            enrolled: block.enrollment.enrolled,
-            workedFromHome: block.commuting.worked_from_home,
-            ageSexBuckets: block.sex_age.length,
-            ageSexTotal: block.sex_age.reduce(
-              (total, bucket) => total + bucket.count,
-              0
-            )
-          }))
-        );
-        console.info(
-          'County age/sex distributions (assignment guidance, not region totals)',
-          prepared.census.distributions_by_county
-        );
-        console.info(
-          'Full Census inputs (expand to inspect household, employment and enrollment counts)',
-          prepared.census
-        );
-        console.groupEnd();
-        setCensus(prepared);
-      }
-    } catch (caught) {
-      if (!controller.signal.aborted) {
-        setCensusError(
-          caught instanceof Error
-            ? caught.message
-            : 'Census preparation failed.'
-        );
-      }
-    } finally {
-      if (!controller.signal.aborted) setPreparing(false);
-    }
+  }
+
+  function confirmRegion() {
+    if (!previewId || loading || preparing) return;
+    prepareCensus();
+    prepareMap();
+  }
+
+  function generateAgents() {
+    if (!ready || preparing || !censusJob.id || !mapJob.id) return;
+    const censusId = censusJob.id,
+      placesId = mapJob.id;
+    void agentsJob.run((signal) =>
+      startV2AgentGeneration(censusId, placesId, allowIncompleteMap, signal)
+    );
   }
 
   const metadata = result?.region_metadata;
@@ -298,10 +173,7 @@ export function V2RegionPreviewPanel() {
         </p>
       </div>
       <div className="v2-region-workspace">
-        <aside
-          className="v2-region-settings"
-          aria-label="Region configuration"
-        >
+        <aside className="v2-region-settings" aria-label="Region configuration">
           <form onSubmit={submit} className="czgen_panel flex flex-col gap-4">
             <label className="czgen_field_label" htmlFor="v2-zip">
               ZIP code
@@ -321,8 +193,7 @@ export function V2RegionPreviewPanel() {
                 setZipCode(event.target.value);
                 setResult(null);
                 setPreviewId(null);
-                setCensus(null);
-                setCensusError('');
+                resetPreparation();
                 setError('');
               }}
             />
@@ -345,8 +216,7 @@ export function V2RegionPreviewPanel() {
                   setCoveragePercent(event.target.value);
                   setResult(null);
                   setPreviewId(null);
-                  setCensus(null);
-                  setCensusError('');
+                  resetPreparation();
                   setError('');
                 }}
               />
@@ -388,25 +258,124 @@ export function V2RegionPreviewPanel() {
             <button
               type="button"
               onClick={confirmRegion}
-              disabled={!previewId || loading || preparing || !!census}
+              disabled={
+                !previewId ||
+                loading ||
+                preparing ||
+                !!census ||
+                !!mapJob.result
+              }
               className="czgen_btn czgen_btn--primary"
             >
               {preparing
-                ? 'Preparing Census inputs...'
-                : census
+                ? 'Preparing inputs...'
+                : census || mapJob.result
                   ? 'Selection confirmed'
                   : 'Confirm region'}
             </button>
-            {preparing && (
-              <output aria-live="polite">
-                <p>{censusStatus}</p>
-                <progress className="w-full" value={censusProgress} max={100} />
-              </output>
+            {[
+              {
+                title: 'Population inputs',
+                job: censusJob,
+                retry: prepareCensus
+              },
+              { title: 'Map inputs', job: mapJob, retry: prepareMap },
+              { title: 'Agents', job: agentsJob, retry: generateAgents }
+            ].map(
+              ({ title, job, retry }) =>
+                (job.running || job.result || job.error) && (
+                  <div key={title}>
+                    <strong>{title}</strong>
+                    <output aria-live="polite">
+                      <p>{job.message}</p>
+                      {job.running && (
+                        <progress
+                          className="w-full"
+                          value={job.progress}
+                          max={100}
+                        />
+                      )}
+                    </output>
+                    {job.logs.length > 0 && (
+                      <details>
+                        <summary>Activity</summary>
+                        <p className="whitespace-pre-line">
+                          {job.logs.join('\n')}
+                        </p>
+                      </details>
+                    )}
+                    {job.error && (
+                      <>
+                        <p role="alert" className="czgen_error">
+                          {job.error}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={retry}
+                          disabled={job.running}
+                          className="czgen_btn"
+                        >
+                          Retry {title.toLowerCase()}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )
             )}
-            {censusError && (
-              <p role="alert" className="czgen_error">
-                {censusError}
-              </p>
+            {(census || mapJob.result) && (
+              <>
+                <p>
+                  {ready
+                    ? 'Population and map inputs are ready. Review the summaries before generating agents.'
+                    : mapJob.result &&
+                        !mapJob.result.complete &&
+                        !mapJob.running
+                      ? 'Map preparation is incomplete. Retry missing tiles or explicitly accept incomplete data.'
+                      : 'Waiting for both population and map inputs.'}
+                </p>
+                {mapJob.result && !mapJob.result.complete && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={prepareMap}
+                      disabled={preparing}
+                      className="czgen_btn"
+                    >
+                      Retry missing tiles
+                    </button>
+                    <label className="flex gap-2">
+                      <input
+                        type="checkbox"
+                        checked={allowIncompleteMap}
+                        disabled={
+                          preparing || !!mapJob.error || !!agentsJob.result
+                        }
+                        onChange={(event) =>
+                          setAllowIncompleteMap(event.target.checked)
+                        }
+                      />
+                      Continue with incomplete map data
+                    </label>
+                    <p className="text-sm">
+                      Missing residential locations will use sampled positions.
+                      Workplace assignments may be missing or concentrated among
+                      the remaining mapped places.
+                    </p>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={generateAgents}
+                  disabled={!ready || preparing || !!agentsJob.result}
+                  className="czgen_btn czgen_btn--primary"
+                >
+                  {agentsJob.running
+                    ? 'Generating agents...'
+                    : agentsJob.result
+                      ? 'Agents generated'
+                      : 'Generate agents'}
+                </button>
+              </>
             )}
           </section>
         </aside>
@@ -495,6 +464,57 @@ export function V2RegionPreviewPanel() {
           {census && (
             <div className="czgen_panel">
               <V2PopulationSummary data={census} />
+            </div>
+          )}
+          {mapJob.result && (
+            <div className="czgen_panel">
+              {(mapJob.running || mapJob.error) && (
+                <p>
+                  Previous map result —{' '}
+                  {mapJob.running ? 'retry in progress' : 'retry failed'}.
+                </p>
+              )}
+              <V2MapSummary data={mapJob.result} />
+            </div>
+          )}
+          {agentsJob.result && (
+            <div className="czgen_panel v2-region-summary">
+              <h3 className="v2-region-heading">Agents generated</h3>
+              {!agentsJob.result.map_complete && (
+                <>
+                  <p className="text-amber-800">
+                    Generated with incomplete map data, explicitly accepted for
+                    this run. Home placement and workplace assignments may be
+                    affected.
+                  </p>
+                  <V2MapDownloadsSummary
+                    downloads={agentsJob.result.map_downloads}
+                  />
+                </>
+              )}
+              <p>
+                {agentsJob.result.summary.people_count.toLocaleString()} people
+                · {agentsJob.result.summary.home_count.toLocaleString()}{' '}
+                households / residences
+              </p>
+              <p>
+                {agentsJob.result.summary.commute.workers.toLocaleString()}{' '}
+                workers ·{' '}
+                {agentsJob.result.summary.population.homes_from_osm.toLocaleString()}{' '}
+                homes placed at mapped residential points ·{' '}
+                {agentsJob.result.summary.population.homes_sampled.toLocaleString()}{' '}
+                homes placed at sampled locations
+              </p>
+              <p>
+                Workplace assignments:{' '}
+                {agentsJob.result.summary.commute.poi.toLocaleString()} matched;{' '}
+                {agentsJob.result.summary.commute.unmatched_no_osm.toLocaleString()}{' '}
+                without a mapped employer;{' '}
+                {agentsJob.result.summary.commute.out_of_zone.toLocaleString()}{' '}
+                outside the region;{' '}
+                {agentsJob.result.summary.commute.no_flows.toLocaleString()}{' '}
+                without commuting flows.
+              </p>
             </div>
           )}
         </section>

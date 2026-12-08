@@ -327,3 +327,40 @@ export type V2CensusPreparation = {
     sources: { dataset: string; year: number; tables: string[]; county_distribution_tables: string[] };
   };
 };
+
+export type V2MapDownload = {
+  total_tiles: number;
+  successful_tiles: number;
+  failed_tiles: { tile: [number, number]; reason: string; message: string; affected_cbgs: string[] }[];
+};
+export type V2MapDownloads = { places: V2MapDownload; homes: V2MapDownload };
+
+export type V2MapPreparation = {
+  complete: boolean;
+  downloads: V2MapDownloads;
+  stage: 'places';
+  preview_id: number;
+  cluster: string[];
+  missing_fields: { field: string; reason: string }[];
+  summary: {
+    place_count: number;
+    places_by_function: Record<string, number>;
+    cbgs_without_places: number;
+    osm_home_points: number;
+    cbgs_without_osm_homes: number;
+  };
+};
+
+export type V2AgentGeneration = {
+  map_complete: boolean;
+  map_downloads: V2MapDownloads;
+  allow_incomplete_map: boolean;
+  stage: 'agents';
+  seed: number;
+  summary: {
+    people_count: number;
+    home_count: number;
+    population: { homes_from_osm: number; homes_sampled: number };
+    commute: { workers: number; poi: number; unmatched_no_osm: number; out_of_zone: number; no_flows: number };
+  };
+};

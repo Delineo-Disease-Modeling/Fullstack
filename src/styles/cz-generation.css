@@ -180,7 +180,10 @@ h1.czgen_title {
   font-family: inherit;
   font-size: 13.5px;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
   white-space: nowrap;
   text-decoration: none;
 }
@@ -303,7 +306,11 @@ h1.czgen_title {
 
 .czgen_progress_fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--color-primary-blue-soft), var(--color-primary-blue));
+  background: linear-gradient(
+    90deg,
+    var(--color-primary-blue-soft),
+    var(--color-primary-blue)
+  );
   border-radius: 999px;
   transition: width 300ms ease;
 }
@@ -318,7 +325,9 @@ h1.czgen_title {
   font-size: 14px;
   color: var(--color-text-main);
   width: 100%;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
   outline: none;
 }
 
@@ -355,20 +364,48 @@ h1.czgen_title {
 
 .v2-region-settings {
   grid-column: 2;
-  grid-row: 1 / span 3;
+  grid-row: 1;
   display: grid;
-  grid-template-rows: subgrid;
+  grid-auto-rows: max-content;
+  gap: 24px;
   align-items: start;
   min-width: 0;
 }
 
 .v2-region-results {
   grid-column: 1;
-  grid-row: 1 / span 3;
+  grid-row: 1;
   display: grid;
-  grid-template-rows: subgrid;
+  grid-auto-rows: max-content;
+  gap: 24px;
   align-items: start;
   min-width: 0;
+}
+
+/* Input cards grow in normal flow when their native disclosure is expanded. */
+.v2-input-details > summary {
+  cursor: pointer;
+  color: var(--color-text-main);
+}
+
+.v2-input-details > summary .v2-region-heading {
+  display: inline;
+}
+
+.v2-input-details > summary:focus-visible {
+  outline: 2px solid var(--color-primary-blue);
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+
+.v2-input-details > .v2-region-summary {
+  margin-top: 16px;
+}
+
+.v2-input-status {
+  margin-left: 12px;
+  font-size: 13px;
+  color: #92400e;
 }
 
 .v2-region-heading {
@@ -433,7 +470,7 @@ h1.czgen_title {
   border-top: 1px solid rgba(61, 136, 173, 0.2);
 }
 
-.v2-population-table th[scope='row'] {
+.v2-population-table th[scope="row"] {
   font-weight: 400;
 }
 

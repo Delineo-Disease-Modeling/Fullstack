@@ -132,94 +132,99 @@ export function V2PopulationSummary({ data }: { data: V2CensusPreparation }) {
   ];
 
   return (
-    <section
-      className="v2-region-summary"
-      aria-labelledby="v2-population-heading"
-    >
-      <h3 id="v2-population-heading" className="v2-region-heading">
-        Population inputs
-      </h3>
-      <p className="text-sm">
-        {data.summary.cbg_count} block groups across {data.summary.county_count}{' '}
-        {data.summary.county_count === 1 ? 'county' : 'counties'}
-      </p>
-      <table className="v2-population-table">
-        <caption className="sr-only">
-          Population inputs for the confirmed region
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Category</th>
-            <th scope="col">Measure</th>
-            <th scope="col">Count</th>
-          </tr>
-        </thead>
-        {groups.map(({ category, rows }) => (
-          <tbody key={category}>
-            {rows.map(([label, value], index) => (
-              <tr key={label}>
-                {index === 0 && (
-                  <th scope="rowgroup" rowSpan={rows.length}>
-                    {category}
-                  </th>
-                )}
-                <th scope="row">{label}</th>
-                <td>
-                  {value.available === 0
-                    ? 'Unavailable'
-                    : value.total.toLocaleString()}
-                  {value.available > 0 && value.available < value.selected && (
-                    <>
-                      <span> (partial)</span>
-                      <small className="v2-population-availability">
-                        Available for {value.available} of {value.selected}{' '}
-                        block groups
-                      </small>
-                    </>
+    <details className="v2-input-details">
+      <summary>
+        <h3 id="v2-population-heading" className="v2-region-heading">
+          Population inputs
+        </h3>
+      </summary>
+      <div className="v2-region-summary">
+        <p className="text-sm">
+          {data.summary.cbg_count} block groups across{' '}
+          {data.summary.county_count}{' '}
+          {data.summary.county_count === 1 ? 'county' : 'counties'}
+        </p>
+        <table className="v2-population-table">
+          <caption className="sr-only">
+            Population inputs for the confirmed region
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              <th scope="col">Measure</th>
+              <th scope="col">Count</th>
+            </tr>
+          </thead>
+          {groups.map(({ category, rows }) => (
+            <tbody key={category}>
+              {rows.map(([label, value], index) => (
+                <tr key={label}>
+                  {index === 0 && (
+                    <th scope="rowgroup" rowSpan={rows.length}>
+                      {category}
+                    </th>
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        ))}
-      </table>
-      {missing.size > 0 && (
-        <details className="v2-population-sources">
-          <summary>Missing data ({missing.size} fields)</summary>
-          {Array.from(missing, ([key, group]) => (
-            <p key={key}>
-              <strong>{group.field}</strong>
-              {group.variable ? ` (${group.variable})` : ' (derived)'}:{' '}
-              {group.reason === 'suppressed' ? 'Suppressed' : 'Unavailable'}.
-              <br />
-              {Array.from(group.locations).join(', ')}
-            </p>
+                  <th scope="row">{label}</th>
+                  <td>
+                    {value.available === 0
+                      ? 'Unavailable'
+                      : value.total.toLocaleString()}
+                    {value.available > 0 &&
+                      value.available < value.selected && (
+                        <>
+                          <span> (partial)</span>
+                          <small className="v2-population-availability">
+                            Available for {value.available} of {value.selected}{' '}
+                            block groups
+                          </small>
+                        </>
+                      )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           ))}
+        </table>
+        {missing.size > 0 && (
+          <details className="v2-population-sources">
+            <summary>Missing data ({missing.size} fields)</summary>
+            {Array.from(missing, ([key, group]) => (
+              <p key={key}>
+                <strong>{group.field}</strong>
+                {group.variable ? ` (${group.variable})` : ' (derived)'}:{' '}
+                {group.reason === 'suppressed' ? 'Suppressed' : 'Unavailable'}.
+                <br />
+                {Array.from(group.locations).join(', ')}
+              </p>
+            ))}
+          </details>
+        )}
+        <details className="v2-population-sources">
+          <summary>Data sources and details</summary>
+          <p>
+            ACS {data.census.sources.year} five-year estimates for the confirmed
+            block groups.
+          </p>
+          <p>
+            Tables:{' '}
+            {data.census.sources.tables
+              .filter(
+                (table) =>
+                  !data.census.sources.county_distribution_tables.includes(
+                    table
+                  )
+              )
+              .join(', ')}
+            .
+          </p>
+          <p>
+            County age/sex distributions for later employment and enrollment
+            assignment:{' '}
+            {data.census.sources.county_distribution_tables.join(', ')}. These
+            county counts are excluded from the summary above.
+          </p>
         </details>
-      )}
-      <details className="v2-population-sources">
-        <summary>Data sources and details</summary>
-        <p>
-          ACS {data.census.sources.year} five-year estimates for the confirmed
-          block groups.
-        </p>
-        <p>
-          Tables:{' '}
-          {data.census.sources.tables
-            .filter(
-              (table) =>
-                !data.census.sources.county_distribution_tables.includes(table)
-            )
-            .join(', ')}
-          .
-        </p>
-        <p>
-          County age/sex distributions for later employment and enrollment
-          assignment:{' '}
-          {data.census.sources.county_distribution_tables.join(', ')}. These
-          county counts are excluded from the summary above.
-        </p>
-      </details>
-    </section>
+      </div>
+    </details>
   );
 }

@@ -308,3 +308,17 @@ export async function startV2PopulationPreparation(previewId: number, seed: numb
     errorMessage: 'Failed to prepare Census inputs.',
   });
 }
+
+export function startV2MapPreparation(previewId: number, signal?: AbortSignal) {
+  return requestAlgorithmsJson<{ clustering_id: number }>('v2/places', {
+    method: 'POST', body: { preview_id: previewId }, signal,
+    errorMessage: 'Failed to prepare map inputs.'
+  });
+}
+
+export function startV2AgentGeneration(censusId: number, placesId: number, allowIncompleteMap: boolean, signal?: AbortSignal) {
+  return requestAlgorithmsJson<{ clustering_id: number }>('v2/agents', {
+    method: 'POST', body: { census_id: censusId, places_id: placesId, allow_incomplete_map: allowIncompleteMap }, signal,
+    errorMessage: 'Failed to generate agents.'
+  });
+}
