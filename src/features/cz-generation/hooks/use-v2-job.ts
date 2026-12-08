@@ -6,7 +6,7 @@ export function waitForJob<T>(
   id: number,
   signal: AbortSignal,
   onProgress: (message: string, progress: number) => void,
-  stage: 'region' | 'census' | 'places' | 'agents'
+  stage: 'region' | 'census' | 'places' | 'agents' | 'town'
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -78,8 +78,9 @@ export function waitForJob<T>(
               : stage === 'places'
                 ? result?.stage === 'places' &&
                   Number.isFinite(result.summary?.place_count)
-                : stage === 'agents'
-                  ? result?.stage === 'agents' &&
+                : (stage === 'agents' || stage === 'town')
+                  ? result?.stage === stage &&
+                    (stage !== 'town' || (Number.isInteger(result.hours) && result.hours > 0)) &&
                     result.summary?.population &&
                     result.summary?.commute
                   : result?.stage === 'census_inputs' &&
@@ -105,7 +106,7 @@ export function waitForJob<T>(
   });
 }
 
-export function useV2Job<T>(stage: 'census' | 'places' | 'agents') {
+export function useV2Job<T>(stage: 'census' | 'places' | 'agents' | 'town') {
   const [state, setState] = useState<{
     id: number | null;
     result: T | null;

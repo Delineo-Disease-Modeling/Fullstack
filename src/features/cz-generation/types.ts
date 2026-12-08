@@ -351,16 +351,32 @@ export type V2MapPreparation = {
   };
 };
 
-export type V2AgentGeneration = {
+export type V2TownGeneration = {
   map_complete: boolean;
   map_downloads: V2MapDownloads;
   allow_incomplete_map: boolean;
-  stage: 'agents';
+  stage: 'town';
+  hours: number;
   seed: number;
   summary: {
     people_count: number;
     home_count: number;
-    population: { homes_from_osm: number; homes_sampled: number };
+    population: {
+      homes_from_osm: number;
+      homes_sampled: number;
+      census_population: number;
+      census_households: number | null;
+      generated_households: number;
+      constrained_block_groups: number;
+      unconstrained_block_groups: number;
+      size_adjustment_people: number;
+    };
+    places: number;
+    anchors: {
+      students_with_school: number;
+      students_without_school: number;
+      households_with_worship: number;
+    };
     commute: { workers: number; poi: number; unmatched_no_osm: number; out_of_zone: number; no_flows: number };
   };
 };

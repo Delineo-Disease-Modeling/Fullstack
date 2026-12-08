@@ -80,16 +80,6 @@ export function V2MapSummary({ data }: { data: V2MapPreparation }) {
               `${data.downloads.places.failed_tiles.length ? ' No locations found in retrieved data; coverage is unknown in failed areas for: ' : ' No matching locations returned for: '}${data.missing_fields.map((item) => item.field.replace('places.', '')).join(', ')}.`}
           </p>
         )}
-        <details>
-          <summary>Data source and details</summary>
-          <p>
-            OpenStreetMap via Overpass, reusing cached tiles when available.
-            Counts describe returned map features, not a complete inventory.
-            Residential points are building locations, not dwelling-unit counts.
-            Schools, groceries and healthcare locations are also eligible
-            employers.
-          </p>
-        </details>
       </div>
     </details>
   );

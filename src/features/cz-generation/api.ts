@@ -316,9 +316,20 @@ export function startV2MapPreparation(previewId: number, signal?: AbortSignal) {
   });
 }
 
-export function startV2AgentGeneration(censusId: number, placesId: number, allowIncompleteMap: boolean, signal?: AbortSignal) {
-  return requestAlgorithmsJson<{ clustering_id: number }>('v2/agents', {
-    method: 'POST', body: { census_id: censusId, places_id: placesId, allow_incomplete_map: allowIncompleteMap }, signal,
-    errorMessage: 'Failed to generate agents.'
+export function startV2TownGeneration(censusId: number, placesId: number, allowIncompleteMap: boolean, hours: number, signal?: AbortSignal) {
+  return requestAlgorithmsJson<{ clustering_id: number }>('v2/town', {
+    method: 'POST', body: { census_id: censusId, places_id: placesId, allow_incomplete_map: allowIncompleteMap, hours }, signal,
+    errorMessage: 'Failed to generate the town and run its schedule.'
+  });
+}
+
+export type V2Activity = {
+  locations: Record<string, { name: string; category: string; longitude: number; latitude: number }>;
+  frames: Array<{ hour: number; home: number; work: number; school: number; other: number; occupancy: Record<string, number> }>;
+};
+
+export function fetchV2Activity(jobId: number, signal?: AbortSignal) {
+  return requestAlgorithmsJson<V2Activity>(`v2/town/${jobId}/activity`, {
+    signal, errorMessage: 'Could not load hourly activity.'
   });
 }

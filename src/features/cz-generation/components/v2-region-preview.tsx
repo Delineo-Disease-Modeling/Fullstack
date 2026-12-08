@@ -4,19 +4,20 @@ import dynamic from 'next/dynamic';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   startV2MapPreparation,
-  startV2AgentGeneration,
+  startV2TownGeneration,
   startV2PopulationPreparation,
   startV2RegionPreview
 } from '@/features/cz-generation/api';
 import type {
   V2CensusPreparation,
   V2MapPreparation,
-  V2AgentGeneration,
+  V2TownGeneration,
   V2RegionPreview
 } from '@/features/cz-generation/types';
 
 import { useV2Job, waitForJob } from '../hooks/use-v2-job';
-import { V2MapDownloadsSummary, V2MapSummary } from './v2-map-summary';
+import { V2MapSummary } from './v2-map-summary';
+import { V2GenerationSummary } from './v2-generation-summary';
 import { V2PopulationSummary } from './v2-population-summary';
 
 const CBGMap = dynamic(() => import('@/components/cbg-map'), { ssr: false });
@@ -32,7 +33,18 @@ export function V2RegionPreviewPanel() {
   const [previewId, setPreviewId] = useState<number | null>(null);
   const censusJob = useV2Job<V2CensusPreparation>('census');
   const mapJob = useV2Job<V2MapPreparation>('places');
-  const agentsJob = useV2Job<V2AgentGeneration>('agents');
+  const agentsJob = useV2Job<V2TownGeneration>('town');
+  const loggedTownJob = useRef<number | null>(null);
+  useEffect(() => {
+    if (!agentsJob.id || !agentsJob.result || loggedTownJob.current === agentsJob.id) return;
+    loggedTownJob.current = agentsJob.id;
+    console.log('[V2] Town and schedule complete', {
+      jobId: agentsJob.id,
+      result: agentsJob.result
+    });
+  }, [agentsJob.id, agentsJob.result]);
+  const [scheduleHours, setScheduleHours] = useState(48);
+  const validHours = Number.isInteger(scheduleHours) && scheduleHours >= 1 && scheduleHours <= 336;
   const census = censusJob.result;
   const preparing = censusJob.running || mapJob.running || agentsJob.running;
   const [allowIncompleteMap, setAllowIncompleteMap] = useState(false);
@@ -154,11 +166,11 @@ export function V2RegionPreviewPanel() {
   }
 
   function generateAgents() {
-    if (!ready || preparing || !censusJob.id || !mapJob.id) return;
+    if (!ready || !validHours || preparing || !censusJob.id || !mapJob.id) return;
     const censusId = censusJob.id,
       placesId = mapJob.id;
     void agentsJob.run((signal) =>
-      startV2AgentGeneration(censusId, placesId, allowIncompleteMap, signal)
+      startV2TownGeneration(censusId, placesId, allowIncompleteMap, scheduleHours, signal)
     );
   }
 
@@ -248,8 +260,9 @@ export function V2RegionPreviewPanel() {
               </p>
             )}
           </form>
+        </aside>
           <section
-            className="czgen_panel v2-region-summary"
+            className="czgen_panel v2-region-summary v2-region-preparation"
             aria-label="Population preparation"
           >
             <p>
@@ -280,7 +293,7 @@ export function V2RegionPreviewPanel() {
                 retry: prepareCensus
               },
               { title: 'Map inputs', job: mapJob, retry: prepareMap },
-              { title: 'Agents', job: agentsJob, retry: generateAgents }
+              { title: 'Town and movement schedule', job: agentsJob, retry: generateAgents }
             ].map(
               ({ title, job, retry }) =>
                 (job.running || job.result || job.error) && (
@@ -363,26 +376,28 @@ export function V2RegionPreviewPanel() {
                     </p>
                   </>
                 )}
+                <label className="czgen_field_label" htmlFor="v2-hours">Schedule length (hours)</label>
+                <input id="v2-hours" type="number" min={1} max={336} step={1}
+                  className="formfield w-full" value={Number.isNaN(scheduleHours) ? '' : scheduleHours}
+                  disabled={preparing || !!agentsJob.result}
+                  onChange={(event) => setScheduleHours(event.target.valueAsNumber)} />
+                <p className="text-sm">Generate people, households and anchors, then run the hourly schedule. Starts Monday, October 12, 2026 at midnight; 168 hours includes a full week.</p>
+                {!validHours && <p role="alert">Enter a whole number of hours from 1 to 336.</p>}
                 <button
                   type="button"
                   onClick={generateAgents}
-                  disabled={!ready || preparing || !!agentsJob.result}
+                  disabled={!ready || !validHours || preparing || !!agentsJob.result}
                   className="czgen_btn czgen_btn--primary"
                 >
                   {agentsJob.running
-                    ? 'Generating agents...'
+                    ? 'Generating town and schedule...'
                     : agentsJob.result
-                      ? 'Agents generated'
+                      ? 'Schedule complete'
                       : 'Generate agents'}
                 </button>
               </>
             )}
           </section>
-        </aside>
-        <section
-          className="v2-region-results"
-          aria-label="Region preview and results"
-        >
           <div className="czgen_map v2-region-map">
             {result ? (
               <CBGMap
@@ -402,6 +417,10 @@ export function V2RegionPreviewPanel() {
               </div>
             )}
           </div>
+        <section
+          className="v2-region-results"
+          aria-label="Region results"
+        >
           {result && metadata && (
             <div className="czgen_panel v2-region-summary">
               <h3 className="v2-region-heading">Region results</h3>
@@ -478,44 +497,7 @@ export function V2RegionPreviewPanel() {
             </div>
           )}
           {agentsJob.result && (
-            <div className="czgen_panel v2-region-summary">
-              <h3 className="v2-region-heading">Agents generated</h3>
-              {!agentsJob.result.map_complete && (
-                <>
-                  <p className="text-amber-800">
-                    Generated with incomplete map data, explicitly accepted for
-                    this run. Home placement and workplace assignments may be
-                    affected.
-                  </p>
-                  <V2MapDownloadsSummary
-                    downloads={agentsJob.result.map_downloads}
-                  />
-                </>
-              )}
-              <p>
-                {agentsJob.result.summary.people_count.toLocaleString()} people
-                · {agentsJob.result.summary.home_count.toLocaleString()}{' '}
-                households / residences
-              </p>
-              <p>
-                {agentsJob.result.summary.commute.workers.toLocaleString()}{' '}
-                workers ·{' '}
-                {agentsJob.result.summary.population.homes_from_osm.toLocaleString()}{' '}
-                homes placed at mapped residential points ·{' '}
-                {agentsJob.result.summary.population.homes_sampled.toLocaleString()}{' '}
-                homes placed at sampled locations
-              </p>
-              <p>
-                Workplace assignments:{' '}
-                {agentsJob.result.summary.commute.poi.toLocaleString()} matched;{' '}
-                {agentsJob.result.summary.commute.unmatched_no_osm.toLocaleString()}{' '}
-                without a mapped employer;{' '}
-                {agentsJob.result.summary.commute.out_of_zone.toLocaleString()}{' '}
-                outside the region;{' '}
-                {agentsJob.result.summary.commute.no_flows.toLocaleString()}{' '}
-                without commuting flows.
-              </p>
-            </div>
+            <V2GenerationSummary data={agentsJob.result} jobId={agentsJob.id} />
           )}
         </section>
       </div>
