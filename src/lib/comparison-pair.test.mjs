@@ -102,6 +102,54 @@ function manifest(overrides = {}) {
   };
 }
 
+test('normalizeManifest reads the whole-run incidence, and drops a malformed one', () => {
+  const good = normalizeManifest(
+    1,
+    'x',
+    manifest({ incidence: { home: 4, places: { 10: 3, 20: 0 } } })
+  );
+  assert.deepEqual(good.incidence, { home: 4, places: { 10: 3, 20: 0 } });
+  assert.equal(good.hasIncidence, true);
+  for (const bad of [
+    null,
+    'yes',
+    [],
+    {},
+    { home: 4 },
+    { places: {} },
+    { home: -1, places: {} },
+    { home: Number.NaN, places: {} },
+    { home: 1, places: [] },
+    { home: 1, places: { 10: -2 } },
+    { home: 1, places: { 10: '3' } },
+    { home: 1, places: { 10: Number.POSITIVE_INFINITY } }
+  ]) {
+    assert.equal(
+      normalizeManifest(1, 'x', manifest({ incidence: bad })).incidence,
+      null,
+      JSON.stringify(bad)
+    );
+  }
+});
+
+test('normalizeManifest keeps a place id of "__proto__" like any other id', () => {
+  const body = JSON.parse(
+    '{"home": 0, "places": {"__proto__": 3, "constructor": 2, "10": 1}}'
+  );
+  const result = normalizeManifest(1, 'x', manifest({ incidence: body }));
+  assert.equal(Object.hasOwn(result.incidence.places, '__proto__'), true);
+  assert.equal(result.incidence.places.__proto__, 3);
+  assert.equal(
+    Object.getPrototypeOf(result.incidence.places),
+    Object.prototype
+  );
+  assert.deepEqual(Object.keys(result.incidence.places).sort(), [
+    '10',
+    '__proto__',
+    'constructor'
+  ]);
+});
+
 test('normalizeManifest keeps what the comparison needs and fills gaps like the ranking does', () => {
   const result = normalizeManifest(7, 'Baseline', manifest());
   assert.equal(result.simId, 7);

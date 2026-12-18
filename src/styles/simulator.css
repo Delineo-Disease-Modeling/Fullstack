@@ -2086,3 +2086,89 @@ div.sim_output {
     padding-left: 8px;
   }
 }
+
+/* ---------- What the interventions cost ---------- */
+.intervention_cost {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(31, 41, 55, 0.08);
+}
+
+.intervention_cost_title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.intervention_cost_grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.intervention_cost_item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid rgba(31, 41, 55, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.64);
+}
+
+.intervention_cost_item dt {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.intervention_cost_item dd {
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: 13px;
+}
+
+.intervention_cost_item {
+  min-width: 0;
+}
+
+.intervention_cost_item dt,
+.intervention_cost_item dd {
+  overflow-wrap: anywhere;
+}
+
+.intervention_cost_value {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.intervention_cost_detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.intervention_cost_note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.intervention_cost > .intervention_cost_note {
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 900px) {
+  .intervention_cost_grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
