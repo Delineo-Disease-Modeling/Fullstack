@@ -232,7 +232,8 @@ export function readRunOutcome(chart: unknown): RunOutcome | null {
     const point = iotPoints[i] as Record<string, unknown>;
     const state = statePoints[i] as Record<string, unknown>;
     const time = point.time;
-    if (!finite(time) || time !== state.time) {
+    // Hours count from the start of the run: hour 0 (older runs) or 1, never before.
+    if (!finite(time) || time < 0 || time !== state.time) {
       return null;
     }
     if (i > 0 && !(time > times[i - 1])) {
@@ -339,6 +340,11 @@ export function buildInterventionCost(input: {
 // so the text reads the same everywhere.
 export function formatCount(value: number): string {
   return Math.round(value).toLocaleString('en-US');
+}
+
+/** "17,304 person-hours", "1 person-hour". */
+export function formatPersonHours(hours: number): string {
+  return `${formatCount(hours)} ${Math.round(hours) === 1 ? 'person-hour' : 'person-hours'}`;
 }
 
 /**

@@ -65,7 +65,12 @@ export function weekendBands(
 
   const firstDay = Math.floor((first + pastMidnight) / HOURS_PER_DAY);
   const lastDay = Math.floor((last + pastMidnight) / HOURS_PER_DAY);
-  if (lastDay - firstDay > MAX_DAYS) {
+  // Past the safe integers `day += 1` stops advancing and the loop never ends.
+  if (
+    !Number.isSafeInteger(firstDay) ||
+    !Number.isSafeInteger(lastDay) ||
+    lastDay - firstDay > MAX_DAYS
+  ) {
     return [];
   }
 

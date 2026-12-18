@@ -5,6 +5,7 @@ import {
   chooseSeries,
   describeMix,
   categoryCoverage,
+  formatPerPlace,
   formatShare,
   rankRows,
   stackSeries,
@@ -98,10 +99,12 @@ function Loaded({
   const coverage = categoryCoverage(catalog);
   // The home-against-places split is the old summary above the ranking; this
   // line only adds the biggest group of places.
+  const infections = mix.total === 1 ? 'new infection' : 'new infections';
   const headline = [
+    // The time window above does not narrow this section, so it says so.
     summary.hasHome
-      ? `${count(mix.total)} new infections.`
-      : `${count(mix.total)} new infections in places.`,
+      ? `${count(mix.total)} ${infections} over the whole run.`
+      : `${count(mix.total)} ${infections} in places over the whole run.`,
     mix.topGroup
       ? `Among places, ${mix.topGroup.label} had the most: ${count(mix.topGroup.total)} (${mix.topGroup.share} of all).`
       : 'No place had a new infection.'
@@ -140,7 +143,7 @@ function Loaded({
         columns={daily.columns}
         series={series}
         mode={mode}
-        summary={`New infections by day, stacked by setting. ${headline}`}
+        summary={`New infections by day, stacked by setting${mode === 'share' ? ' as shares of each day' : ''}. ${headline}`}
       />
       <section
         className="hotspot_heatmap_scroll"
@@ -188,13 +191,7 @@ function Loaded({
                   <td>{count(row.total)}</td>
                   <td>{formatShare(row.total, summary.total)}</td>
                   <td>{row.key === 'home' ? '' : count(row.places)}</td>
-                  <td>
-                    {row.perPlace === null
-                      ? ''
-                      : row.perPlace.toLocaleString('en-US', {
-                          maximumFractionDigits: 1
-                        })}
-                  </td>
+                  <td>{formatPerPlace(row.perPlace)}</td>
                   <td className="settings_table_text">
                     {row.biggest
                       ? `${row.biggest.label}: ${count(row.biggest.total)} of ${count(row.total)}`
@@ -215,7 +212,7 @@ function Loaded({
         <p className="hotspot_heatmap_note">
           {coverage === 'unrecognized'
             ? 'None of this run’s place categories is in the grouping table, so all places are shown as one setting.'
-            : 'None of this run’s places has a category, so all places are shown as one setting.'}
+            : 'None of this run’s places has a usable category title, so all places are shown as one setting.'}
         </p>
       )}
       <p className="hotspot_heatmap_note">
@@ -226,8 +223,8 @@ function Loaded({
       <details className="settings_groups">
         <summary>How places are grouped</summary>
         <p className="hotspot_heatmap_note">
-          Each place has an industry title. Titles are folded into these
-          settings by their wording; the first matching rule wins, and a title
+          A place with an industry title is folded into one of these settings
+          by the wording of the title; the first matching rule wins, and a title
           no rule matches goes to “Other settings”.
         </p>
         <ul>
@@ -293,8 +290,10 @@ export default function WhereInfectionsHappen({
         >
           {state.status === 'loading' && (
             <div className="hotspot_empty" aria-hidden="true">
+              {/* A share, not a count of days: the frame at hour 0 is
+                  downloaded too. */}
               {state.total > 0
-                ? `Loaded ${state.done} of ${state.total} days…`
+                ? `Loading the days… ${Math.floor((state.done * 100) / state.total)}%`
                 : 'Loading the days…'}
             </div>
           )}

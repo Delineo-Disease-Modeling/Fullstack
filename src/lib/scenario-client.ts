@@ -178,15 +178,15 @@ export async function fetchRunChart(
     return { kind: 'processing' };
   }
   const payload = await readJson(response, signal);
+  // The page prints these after "Run <number>:", so they do not repeat it.
   if (!response.ok) {
     throw new Error(
-      messageOf(payload) ??
-        `Could not load run ${simId} (status ${response.status}).`
+      messageOf(payload) ?? `It could not be loaded (status ${response.status}).`
     );
   }
   const data = asRecord(payload)?.data;
   if (data === undefined || data === null) {
-    throw new Error(`Run ${simId} came back in an unexpected form.`);
+    throw new Error('Its data came back in an unexpected form.');
   }
   return { kind: 'chart', chart: data };
 }

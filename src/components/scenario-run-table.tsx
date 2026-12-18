@@ -11,8 +11,9 @@ function formatDate(value: string | null): string {
 
 function peakText(run: RunSummary): string {
   if (run.peakInfected <= 0) return '—';
-  const day = `day ${(run.peakHour / 24).toFixed(1)}`;
-  return run.peakNotReached ? `${day} (end of the run)` : day;
+  const peak = `${formatCount(run.peakInfected)} on day ${(run.peakHour / 24).toFixed(1)}`;
+  // "Last 24 hours" and not "last day": a run can end part of the way into one.
+  return run.peakNotReached ? `${peak} (within the last 24 hours)` : peak;
 }
 
 function noteText(run: RunSummary): string {
@@ -35,8 +36,8 @@ export default function ScenarioRunTable({
     <div className="scenario_table_wrap">
       <table className="scenario_table">
         <caption className="sr-only">
-          Every run on this page with its settings, new infections and the day of
-          the most people infected at once
+          Every run on this page with its settings, new infections, and the most
+          people infected at once and on which day
         </caption>
         <thead>
           <tr>

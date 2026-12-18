@@ -87,8 +87,8 @@ export function buildGroupCurves(
 /**
  * The setting to hold up against the others: the runs with no intervention and
  * no closed places, the same people infected at the start, length, people
- * simulated, disease and DMP mode, when there are three or more of them. null
- * for that group itself and when there is none.
+ * simulated, disease, DMP mode and random seed setting, when there are three or
+ * more of them. null for that group itself and when there is none.
  */
 export function referenceGroup(
   groups: readonly RunGroup[],
@@ -104,8 +104,9 @@ export function referenceGroup(
       other.seeded === group.seeded &&
       other.lengthHours === group.lengthHours &&
       other.population === group.population &&
-      other.virus === group.virus &&
-      other.dmpMode === group.dmpMode
+      other.virusKey === group.virusKey &&
+      other.dmpMode === group.dmpMode &&
+      other.seedMode === group.seedMode
     ) {
       return other;
     }
@@ -226,6 +227,120 @@ export function envelopeIndexes(
   return [...chosen].sort((a, b) => a - b);
 }
 
+/**
+ * One set of points for curves drawn against each other (the edges of a band,
+ * the median in it, the runs): every index any of them keeps. Drawn at the same
+ * hours, the straight lines between the points keep the curves' order, so the
+ * median or a run cannot leave the band between two points.
+ */
+export function sharedIndexes(
+  curves: readonly (readonly number[])[],
+  maxPoints: number = MAX_POINTS
+): number[] {
+  const chosen = new Set<number>();
+  for (const values of curves) {
+    for (const index of envelopeIndexes(values, maxPoints)) chosen.add(index);
+  }
+  return [...chosen].sort((a, b) => a - b);
+}
+
+/**
+ * The points each chart is drawn at, in the order of `charts`: one set for all
+ * the charts on the same hours, from every curve any of them draws (`withRuns`
+ * says which draw their runs). So the lines of a chart keep their order, and the
+ * dashed median copied into another chart looks exactly as in its own. [] for a
+ * chart that is not drawn.
+ */
+export function drawnIndexes(
+  charts: readonly (GroupCurves | null)[],
+  withRuns: readonly boolean[]
+): number[][] {
+  const curvesByHours = new Map<string, number[][]>();
+  const hoursOf = charts.map((chart) => (chart ? chart.times.join(',') : null));
+  charts.forEach((chart, i) => {
+    const hours = hoursOf[i];
+    if (!chart || hours === null) return;
+    const list = curvesByHours.get(hours) ?? [];
+    list.push(chart.min, chart.max, chart.median);
+    if (withRuns[i]) for (const run of chart.runs) list.push(run.values);
+    curvesByHours.set(hours, list);
+  });
+  const indexesByHours = new Map(
+    [...curvesByHours].map(([hours, list]) => [hours, sharedIndexes(list)])
+  );
+  return hoursOf.map((hours) =>
+    hours === null ? [] : (indexesByHours.get(hours) ?? [])
+  );
+}
+
+/**
+ * Whether two charts are drawn at the same hours. A median copied into another
+ * chart as a dashed line is the same line as in its own chart only then; at
+ * other hours the two would be sampled at other points and could differ.
+ */
+export function sameHours(
+  a: GroupCurves | null,
+  b: GroupCurves | null
+): boolean {
+  return a !== null && b !== null && sameTimes(a.times, b.times);
+}
+
+/** 'shared': one axis height for every chart; 'own': each chart's own. */
+export type Scale = 'shared' | 'own';
+
+/** What one chart of the page draws. */
+export type CurvePanel = {
+  group: RunGroup;
+  curves: GroupCurves | null;
+  // The points of the curves that are drawn.
+  drawnAt: number[];
+  // The height of the chart's axis, in people.
+  top: number;
+  // The median of the reference setting, drawn dashed, with the points of its
+  // own chart. null when there is none, or when it is on other hours.
+  reference: { curves: GroupCurves; drawnAt: number[] } | null;
+};
+
+/**
+ * What every chart of the page draws, and the hours the time axis reaches.
+ */
+export function buildPanels(
+  groups: readonly RunGroup[],
+  metric: Metric,
+  scale: Scale
+): { panels: CurvePanel[]; lengthHours: number } {
+  const curves = groups.map((group) => buildGroupCurves(group, metric));
+  const sharedTop = curveAxisTop(largestValue(curves));
+  // Every chart has the time axis of the longest run that is drawn; a setting
+  // that cannot be drawn does not stretch the axis of the others.
+  const drawnHours = curves.map((c) => (c ? c.times[c.times.length - 1] : 0));
+  const lengthHours = Math.max(0, ...drawnHours) || longestHours(groups);
+  const drawnAt = drawnIndexes(curves, groups.map(showsRunLines));
+  const panels = groups.map((group, i) => {
+    // The dashed reference only makes sense where every chart has one scale.
+    const reference = scale === 'shared' ? referenceGroup(groups, group) : null;
+    const at = reference ? groups.indexOf(reference) : -1;
+    const referenceCurves = at >= 0 ? curves[at] : null;
+    return {
+      group,
+      curves: curves[i],
+      drawnAt: drawnAt[i],
+      top:
+        scale === 'shared' ? sharedTop : curveAxisTop(largestValue([curves[i]])),
+      // The reference is drawn at its own hours and with the points of its own
+      // chart; referenceGroup has already required the same length of run, but
+      // not that the two were plotted at the same hours.
+      reference:
+        curves[i] !== null &&
+        referenceCurves !== null &&
+        sameHours(curves[i], referenceCurves)
+          ? { curves: referenceCurves, drawnAt: drawnAt[at] }
+          : null
+    };
+  });
+  return { panels, lengthHours };
+}
+
 function fmt(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
@@ -299,14 +414,21 @@ export function longestHours(groups: readonly RunGroup[]): number {
   return longest;
 }
 
-/** How many of a group's runs there are to draw as lines. */
+/**
+ * Whether a group's runs are drawn as lines: up to MAX_RUN_LINES of them, and
+ * all of the runs whose settings are not recorded, which may not be of one
+ * setting.
+ */
 export function showsRunLines(group: RunGroup): boolean {
-  return group.n <= MAX_RUN_LINES;
+  return group.steps === null || group.n <= MAX_RUN_LINES;
 }
 
-/** Whether a group has enough runs for a band and a median. */
+/**
+ * Whether a group gets a band and a median: three or more runs of a known
+ * setting.
+ */
 export function showsBand(group: RunGroup): boolean {
-  return group.n >= 3;
+  return group.n >= 3 && group.steps !== null;
 }
 
 /** The axis maximum for the largest value, from the ladder the dot chart uses. */

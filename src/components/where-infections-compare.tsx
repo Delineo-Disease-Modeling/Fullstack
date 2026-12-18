@@ -5,6 +5,7 @@ import {
   changeSeries,
   chooseSeries,
   compareSettings,
+  countAxisTop,
   formatChange,
   formatPercentChange,
   rankRows,
@@ -23,7 +24,8 @@ import {
 import {
   type DailyIncidence,
   type HeatPlace,
-  MAX_DAY_COLUMNS
+  MAX_DAY_COLUMNS,
+  planDays
 } from '@/lib/daily-incidence';
 import type { DailyFailure } from '@/lib/daily-incidence-client';
 import { type DailyState, useDailyIncidence } from '@/lib/use-daily-incidence';
@@ -76,9 +78,11 @@ function headline(
     primary.total - reference.total,
     reference.total
   );
-  const what = withHome ? 'new infections' : 'new infections in places';
+  const noun = primary.total === 1 ? 'new infection' : 'new infections';
+  const what = withHome ? noun : `${noun} in places`;
   const parts = [
-    `${count(primary.total)} ${what} with interventions against ${count(reference.total)} in the baseline (${total}${percent ? `, ${percent}` : ''}).`
+    // The time window above does not narrow this section, so it says so.
+    `Over the whole run: ${count(primary.total)} ${what} with interventions against ${count(reference.total)} in the baseline (${total}${percent ? `, ${percent}` : ''}).`
   ];
   let biggestDrop: SettingChange | null = null;
   for (const row of changes) {
@@ -149,8 +153,9 @@ function Loaded({
     () => changeSeries(referenceSeries, primarySeries),
     [referenceSeries, primarySeries]
   );
+  // One axis for both charts, with evenly spaced marks.
   const yMax = useMemo(
-    () => tallestDay(referenceSeries, primarySeries),
+    () => countAxisTop(tallestDay(referenceSeries, primarySeries)),
     [referenceSeries, primarySeries]
   );
 
@@ -173,6 +178,9 @@ function Loaded({
   }
 
   const text = headline(referenceSummary, primarySummary, changes, withHome);
+  // A chart's accessible name says what its bars are and what its total counts.
+  const chartSummary = (title: string, total: number) =>
+    `${title}: new infections${withHome ? '' : ' in places'} by day, stacked by setting${mode === 'share' ? ' as shares of each day' : ''}. ${count(total)} in all.`;
   const changeByKey = new Map(changes.map((row) => [row.key, row]));
   const folded = new Set<string>(plan.folded);
   const restIndex = plan.keys.indexOf('rest');
@@ -224,7 +232,7 @@ function Loaded({
           mode={mode}
           yMax={yMax}
           showLegend={false}
-          summary={`Baseline: new infections by day, stacked by setting. ${count(referenceSummary.total)} in all.`}
+          summary={chartSummary('Baseline', referenceSummary.total)}
         />
         <SettingsStackChart
           title="With interventions"
@@ -233,7 +241,7 @@ function Loaded({
           mode={mode}
           yMax={yMax}
           showLegend={false}
-          summary={`With interventions: new infections by day, stacked by setting. ${count(primarySummary.total)} in all.`}
+          summary={chartSummary('With interventions', primarySummary.total)}
         />
       </div>
       <SettingsLegend series={referenceSeries} />
@@ -317,7 +325,18 @@ function Loaded({
   );
 }
 
-function combine(reference: DailyState, primary: DailyState): DailyState {
+// How many frames the by-day view of a run downloads.
+function framesOf(timesteps: readonly number[]): number {
+  const planned = planDays(timesteps);
+  return planned.ok ? planned.plan.hours.length : 0;
+}
+
+function combine(
+  reference: DailyState,
+  primary: DailyState,
+  referenceFrames: number,
+  primaryFrames: number
+): DailyState {
   for (const state of [reference, primary]) {
     if (state.status === 'error') return state;
   }
@@ -327,13 +346,18 @@ function combine(reference: DailyState, primary: DailyState): DailyState {
   if (reference.status === 'ready' && primary.status === 'ready') {
     return reference;
   }
-  const done =
-    (reference.status === 'loading' ? reference.done : 0) +
-    (primary.status === 'loading' ? primary.done : 0);
-  const total =
-    (reference.status === 'loading' ? reference.total : 0) +
-    (primary.status === 'loading' ? primary.total : 0);
-  return { status: 'loading', done, total };
+  // A run that has finished stays counted, so the progress never goes back.
+  const done = (state: DailyState, frames: number) =>
+    state.status === 'ready'
+      ? frames
+      : state.status === 'loading'
+        ? state.done
+        : 0;
+  return {
+    status: 'loading',
+    done: done(reference, referenceFrames) + done(primary, primaryFrames),
+    total: referenceFrames + primaryFrames
+  };
 }
 
 function statusText(state: DailyState): string {
@@ -381,7 +405,12 @@ export default function WhereInfectionsCompare({
   // Without the whole-run counts of both runs the days cannot be checked, and
   // nothing is loaded.
   const noCounts = reference.incidence === null || primary.incidence === null;
-  const state = combine(referenceState, primaryState);
+  const state = combine(
+    referenceState,
+    primaryState,
+    framesOf(reference.timesteps),
+    framesOf(primary.timesteps)
+  );
   const notes = useMemo(
     () => [seedNote(seedPairing(reference.metadata, primary.metadata))],
     [reference.metadata, primary.metadata]
@@ -419,8 +448,10 @@ export default function WhereInfectionsCompare({
         >
           {state.status === 'loading' && (
             <div className="hotspot_empty" aria-hidden="true">
+              {/* A share, not a count of days: each run's frame at hour 0 is
+                  downloaded too. */}
               {state.total > 0
-                ? `Loaded ${state.done} of ${state.total} days…`
+                ? `Loading the days of both runs… ${Math.floor((state.done * 100) / state.total)}%`
                 : 'Loading the days…'}
             </div>
           )}

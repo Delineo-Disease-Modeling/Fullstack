@@ -7,6 +7,7 @@ const {
   describeAverted,
   describeHoursPerResident,
   formatCount,
+  formatPersonHours,
   formatHoursPerResident,
   PERSON_HOUR_EXPLANATION,
   readMovementRedirects,
@@ -472,6 +473,32 @@ test('a series that is cut short, out of step or out of order is refused', () =>
     metadata: { initial_infected_count: 10 }
   };
   assert.equal(readRunOutcome(noHour), null);
+  // hours before the start of the run
+  const negative = {
+    iot: [
+      { time: -24, Delta: 10 },
+      { time: -1, Delta: 20 }
+    ],
+    states: [
+      { time: -24, Susceptible: 90 },
+      { time: -1, Susceptible: 80 }
+    ],
+    metadata: { initial_infected_count: 10 }
+  };
+  assert.equal(readRunOutcome(negative), null);
+  // Hour 0 is where an older run starts, and is fine.
+  const fromZero = {
+    iot: [
+      { time: 0, Delta: 10 },
+      { time: 1, Delta: 20 }
+    ],
+    states: [
+      { time: 0, Susceptible: 90 },
+      { time: 1, Susceptible: 80 }
+    ],
+    metadata: { initial_infected_count: 10 }
+  };
+  assert.deepEqual(readRunOutcome(fromZero)?.times, [0, 1]);
 });
 
 test('a point that is not an object is refused, also when the two series have the same length', () => {
@@ -1189,6 +1216,13 @@ test('counts are written the same way in every locale', () => {
   assert.equal(formatCount(0), '0');
   assert.equal(formatCount(98709.4), '98,709');
   assert.equal(formatCount(1234567), '1,234,567');
+});
+
+test('one person-hour is singular', () => {
+  assert.equal(formatPersonHours(0), '0 person-hours');
+  assert.equal(formatPersonHours(1), '1 person-hour');
+  assert.equal(formatPersonHours(1.4), '1 person-hour');
+  assert.equal(formatPersonHours(17304), '17,304 person-hours');
 });
 
 test('hours per resident: one decimal below ten hours, none from ten up', () => {

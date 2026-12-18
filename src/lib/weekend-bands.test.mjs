@@ -208,3 +208,8 @@ test('the date of a start before 1970 or far in the future is read too', () => {
     { from: 24, to: 72 }
   ]);
 });
+
+test('hours past the safe integers give no bands instead of looping for ever', () => {
+  assert.deepEqual(weekendBands(THU, [1e18, 1e18 + 256]), []);
+  assert.deepEqual(weekendBands(THU, [-1e18 - 256, -1e18]), []);
+});

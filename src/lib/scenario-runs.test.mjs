@@ -11,6 +11,7 @@ const {
   DOT_SPACING_PX,
   formatDuration,
   formatMedian,
+  formatPeopleSimulated,
   groupKey,
   groupRuns,
   isPeakPending,
@@ -410,9 +411,11 @@ function run(simId, newInfections, over = {}) {
     closedIds: [],
     virus: 'COVID-19 Delta',
     dmpMode: 'auto',
+    seedMode: 'random',
     ...over
   };
-  // The exact key a run carries follows its steps unless a test sets it.
+  // The exact keys a run carries follow its words unless a test sets them.
+  if (!('virusKey' in over)) summary.virusKey = JSON.stringify([summary.virus]);
   if (!('settingsKey' in over)) {
     summary.settingsKey =
       summary.steps === null
@@ -497,7 +500,8 @@ test('rows say only what differs from row to row', () => {
     length: false,
     population: false,
     virus: false,
-    dmpMode: false
+    dmpMode: false,
+    seedMode: false
   });
   assert.equal(rowTitle(same[0], varies), 'No intervention');
   assert.equal(rowTitle(same[1], varies), 'From hour 12: Mask 40%');
@@ -520,7 +524,8 @@ test('rows say only what differs from row to row', () => {
     length: true,
     population: true,
     virus: false,
-    dmpMode: false
+    dmpMode: false,
+    seedMode: false
   });
   assert.deepEqual(commonFacts(mixed), {
     lengthHours: null,
@@ -532,6 +537,12 @@ test('rows say only what differs from row to row', () => {
     rowTitle(mixed.find((g) => g.seeded === 10), v),
     'No intervention · 30 days · 10 people infected at the start · 1,000 people simulated'
   );
+});
+
+test('one person simulated is singular', () => {
+  assert.equal(formatPeopleSimulated(1), '1 person simulated');
+  assert.equal(formatPeopleSimulated(0), '0 people simulated');
+  assert.equal(formatPeopleSimulated(52352), '52,352 people simulated');
 });
 
 test('durations are put in days when whole', () => {
@@ -601,19 +612,35 @@ test('the model of a run is read from its metadata', () => {
       disabled_poi_ids: ['5', ' 7 ', '5', '', 9],
       disease_name: 'COVID-19',
       variants: ['Delta'],
-      dmp_mode: 'auto'
+      dmp_mode: 'auto',
+      randseed: true,
+      random_seed_behavior: 'random'
     }),
-    { closedIds: ['5', '7', '9'], virus: 'COVID-19 Delta', dmpMode: 'auto' }
+    {
+      closedIds: ['5', '7', '9'],
+      virus: 'COVID-19 Delta',
+      virusKey: '["COVID-19","Delta"]',
+      dmpMode: 'auto',
+      seedMode: 'random'
+    }
   );
   assert.deepEqual(readModel({ variants: ['Omicron', 'Delta', 7, ' '] }), {
     closedIds: [],
     virus: 'Delta, Omicron',
-    dmpMode: ''
+    virusKey: '["","Delta","Omicron"]',
+    dmpMode: '',
+    seedMode: ''
   });
   // Sorted, not reversed or left as listed.
   assert.equal(readModel({ variants: ['B', 'C', 'A'] }).virus, 'A, B, C');
   for (const junk of [null, undefined, 'x', 3, [], {}]) {
-    assert.deepEqual(readModel(junk), { closedIds: [], virus: '', dmpMode: '' });
+    assert.deepEqual(readModel(junk), {
+      closedIds: [],
+      virus: '',
+      virusKey: '[""]',
+      dmpMode: '',
+      seedMode: ''
+    });
   }
   assert.deepEqual(readModel({ disabled_poi_ids: 'all' }).closedIds, []);
 });
@@ -635,6 +662,57 @@ test('a summarized run carries its model', () => {
   assert.deepEqual(result.summary.closedIds, ['3', '4']);
   assert.equal(result.summary.virus, 'COVID-19 Delta');
   assert.equal(result.summary.dmpMode, 'required');
+});
+
+test('a fixed random seed is another setting, and said when rows differ', () => {
+  const groups = groupRuns([
+    run(1, 5),
+    run(2, 5),
+    run(3, 5, { seedMode: 'deterministic:0' })
+  ]);
+  assert.equal(groups.length, 2);
+  const v = variesAcross(groups);
+  assert.equal(v.seedMode, true);
+  assert.deepEqual(groups.map((g) => rowTitle(g, v)).sort(), [
+    'No intervention · fixed seed',
+    'No intervention · random seed'
+  ]);
+});
+
+test('the random seed setting is read from either field', () => {
+  const mode = (metadata) => readModel(metadata).seedMode;
+  assert.equal(mode({ random_seed_behavior: 'deterministic:7' }), 'deterministic:7');
+  assert.equal(mode({ randseed: true }), 'random');
+  assert.equal(mode({ randseed: false }), 'deterministic');
+  assert.equal(mode({ random_seed_behavior: ' ', randseed: 'yes' }), '');
+});
+
+test('a variant named with a comma is not the same as two variants', () => {
+  const model = (variants) => readModel({ disease_name: 'COVID-19', variants });
+  const one = model(['Delta', 'Epsilon, Gamma']);
+  const two = model(['Delta', 'Epsilon', 'Gamma']);
+  // The words are the same; the key is not, so they are two settings.
+  assert.equal(one.virus, two.virus);
+  const groups = groupRuns([run(1, 5, one), run(2, 5, two)]);
+  assert.equal(groups.length, 2);
+});
+
+test('closed places that are not a list are unknown, not "none closed"', () => {
+  const read = (disabled_poi_ids) =>
+    summarizeRun(
+      saved(30),
+      chart({
+        population: 1000,
+        totals: growing(2),
+        metadata: { disabled_poi_ids }
+      })
+    );
+  for (const bad of ['7', 7, { 7: true }, true]) {
+    assert.deepEqual(read(bad), { ok: false, reason: 'unreadable' }, `${bad}`);
+  }
+  for (const fine of [undefined, null, [], ['7']]) {
+    assert.equal(read(fine).ok, true, JSON.stringify(fine));
+  }
 });
 
 // --------------------------------------------------------------------- axis
@@ -711,6 +789,9 @@ function rng(seed) {
   };
 }
 
+// The schedule of a run as the grouping reads it: not recorded, or the exact one.
+const settingsOf = (r) => (r.steps === null ? 'not recorded' : r.settingsKey);
+
 test('grouping puts every run in exactly one group, with sound statistics (300 random sets)', () => {
   const next = rng(20261130);
   for (let round = 0; round < 300; round += 1) {
@@ -723,13 +804,23 @@ test('grouping puts every run in exactly one group, with sound statistics (300 r
         [{ time: 48, text: 'Lockdown 50%' }],
         null
       ];
+      const steps = stepChoices[Math.floor(next() * stepChoices.length)];
+      // The exact schedule follows the words, except that a schedule with
+      // a level a little off reads the same in words and is another setting.
+      const settingsKey =
+        steps === null
+          ? null
+          : steps.map((step) => `${step.time}:${step.text}`).join(';') +
+            (steps.length > 0 && next() < 0.3 ? '+' : '');
       runs.push(
         run(i + 1, Math.floor(next() ** 3 * 20000), {
-          steps: stepChoices[Math.floor(next() * stepChoices.length)],
+          steps,
+          settingsKey,
           seeded: 1 + Math.floor(next() * 2),
           lengthHours: next() < 0.8 ? 720 : 336,
           closedIds: next() < 0.8 ? [] : ['3'],
-          virus: next() < 0.9 ? 'COVID-19 Delta' : 'COVID-19 Omicron'
+          virus: next() < 0.9 ? 'COVID-19 Delta' : 'COVID-19 Omicron',
+          seedMode: next() < 0.9 ? 'random' : 'deterministic:0'
         })
       );
     }
@@ -743,13 +834,40 @@ test('grouping puts every run in exactly one group, with sound statistics (300 r
       assert.equal(g.max, g.runs[g.runs.length - 1].newInfections);
       assert.ok(g.min <= g.max);
       if (g.median !== null) {
-        assert.ok(g.n >= 3);
+        assert.ok(g.n >= 3 && g.steps !== null);
         assert.ok(g.min <= g.median && g.median <= g.max);
       } else {
-        assert.ok(g.n < 3);
+        assert.ok(g.n < 3 || g.steps === null);
       }
       for (const r of g.runs) assert.equal(groupKey(r), g.key);
+      // Every member agrees on each setting, field by field and not through
+      // groupKey, which built the groups.
+      for (const r of g.runs) {
+        assert.equal(settingsOf(r), settingsOf(g.runs[0]));
+        assert.deepEqual(r.steps, g.steps);
+        assert.equal(r.seeded, g.seeded);
+        assert.equal(r.lengthHours, g.lengthHours);
+        assert.equal(r.population, g.population);
+        assert.deepEqual(r.closedIds, g.closedIds);
+        assert.equal(r.virusKey, g.virusKey);
+        assert.equal(r.dmpMode, g.dmpMode);
+        assert.equal(r.seedMode, g.seedMode);
+      }
     }
+    // And two groups never share all of them. The exact schedule tells groups
+    // apart whose words are the same.
+    const signature = (g) =>
+      JSON.stringify([
+        settingsOf(g.runs[0]),
+        g.seeded,
+        g.lengthHours,
+        g.population,
+        g.closedIds,
+        g.virusKey,
+        g.dmpMode,
+        g.seedMode
+      ]);
+    assert.equal(new Set(groups.map(signature)).size, groups.length);
     // The same input in another order gives the same groups.
     const shuffled = [...runs].sort(() => next() - 0.5);
     assert.deepEqual(
@@ -1124,4 +1242,15 @@ test('a recovered count above the people simulated is refused even with several 
   });
   assert.equal(summarizeRun(saved(1), multi(100)).ok, true);
   assert.equal(summarizeRun(saved(2), multi(101)).ok, false);
+});
+
+test('runs whose settings are not recorded get no median', () => {
+  const [group] = groupRuns([
+    run(1, 1, { steps: null }),
+    run(2, 5, { steps: null }),
+    run(3, 9, { steps: null })
+  ]);
+  assert.equal(group.n, 3);
+  assert.equal(group.median, null);
+  assert.deepEqual([group.min, group.max], [1, 9]);
 });

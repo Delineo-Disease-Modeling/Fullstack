@@ -112,7 +112,8 @@ function StackTooltip({
         </div>
       ))}
       <div className="settings_tooltip_total">
-        {row.total.toLocaleString('en-US')} new infections
+        {row.total.toLocaleString('en-US')} new{' '}
+        {row.total === 1 ? 'infection' : 'infections'}
       </div>
     </div>
   );
@@ -142,6 +143,8 @@ export default function SettingsStackChart({
   showLegend?: boolean;
 }) {
   const rows = buildRows(columns, series, mode);
+  // Only the last column can be shorter than a day; the caption must say so.
+  const last = columns[columns.length - 1];
   return (
     <div className="settings_chart">
       {title && <h4 className="settings_chart_title">{title}</h4>}
@@ -165,6 +168,11 @@ export default function SettingsStackChart({
               tickLine={false}
               axisLine={false}
               domain={mode === 'share' ? [0, 100] : [0, yMax ?? 'auto']}
+              // The parts of a day can add up to 100.00000000000001, which
+              // would stretch the axis and leave 90% and 100% crowded.
+              allowDataOverflow={mode === 'share'}
+              // Infections are whole people: no "0.25" on a chart of one.
+              allowDecimals={false}
               tickFormatter={(value: number) =>
                 mode === 'share' ? `${Math.round(value)}%` : String(value)
               }
@@ -192,7 +200,9 @@ export default function SettingsStackChart({
         </ResponsiveContainer>
       </div>
       <p className="settings_chart_axis">
-        Day of the run (24 simulated hours each)
+        {last?.partial
+          ? `Day of the run (24 simulated hours each; day ${last.index + 1} has only ${last.hours})`
+          : 'Day of the run (24 simulated hours each)'}
       </p>
       {showLegend && <SettingsLegend series={series} />}
     </div>
@@ -232,7 +242,10 @@ function ChangeTooltip({
     <div className="settings_tooltip">
       <div className="settings_tooltip_title">{row.full}</div>
       {entries.length === 0 && (
-        <div className="settings_tooltip_name">No difference this day</div>
+        // "All other settings" can hide one gain and one loss that cancel.
+        <div className="settings_tooltip_name">
+          No net change in the groups shown
+        </div>
       )}
       {entries.map(({ entry, index }) => (
         <div key={entry.key} className="settings_tooltip_row">
@@ -292,6 +305,7 @@ export function SettingsChangeChart({
               width={44}
               tickLine={false}
               axisLine={false}
+              allowDecimals={false}
               tickFormatter={(value: number) => formatChange(value)}
               tick={{ fontSize: 11, fill: '#898781' }}
             />

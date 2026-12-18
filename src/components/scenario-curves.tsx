@@ -3,18 +3,14 @@
 import { useMemo, useState } from 'react';
 import {
   bandPath,
-  buildGroupCurves,
+  buildPanels,
   compactCount,
-  curveAxisTop,
   curvePath,
   dayTicks,
-  largestValue,
-  longestHours,
   METRIC_LABELS,
   type Metric,
   PLOT,
-  envelopeIndexes,
-  referenceGroup,
+  type Scale,
   showsBand,
   showsRunLines,
   xOf,
@@ -26,7 +22,6 @@ import '@/styles/scenarios.css';
 
 const METRICS: Metric[] = ['new', 'active'];
 
-type Scale = 'shared' | 'own';
 const SCALES: [Scale, string][] = [
   ['shared', 'Same scale for all'],
   ['own', 'Each its own scale']
@@ -53,32 +48,16 @@ export default function ScenarioCurves({
 }) {
   const [metric, setMetric] = useState<Metric>('new');
   const [scale, setScale] = useState<Scale>('shared');
-  const { panels, lengthHours } = useMemo(() => {
-    const curves = groups.map((group) => buildGroupCurves(group, metric));
-    const byKey = new Map(groups.map((group, i) => [group.key, curves[i]]));
-    const sharedTop = curveAxisTop(largestValue(curves));
-    // Every chart has the time axis of the longest run that is drawn; a setting
-    // that cannot be drawn does not stretch the axis of the others.
-    const drawnHours = curves.map((c) => (c ? c.times[c.times.length - 1] : 0));
-    const hours = Math.max(0, ...drawnHours) || longestHours(groups);
-    const items = groups.map((group, i) => {
-      // The dashed reference only makes sense where every chart has one scale.
-      const reference =
-        scale === 'shared' ? referenceGroup(groups, group) : null;
-      const referenceCurves = reference ? (byKey.get(reference.key) ?? null) : null;
-      return {
-        group,
-        curves: curves[i],
-        top: scale === 'shared' ? sharedTop : curveAxisTop(largestValue([curves[i]])),
-        // The reference is drawn at its own hours; referenceGroup has already
-        // required the same length of run, so the time axis is the same.
-        referenceCurves: curves[i] === null ? null : referenceCurves
-      };
-    });
-    return { panels: items, lengthHours: hours };
-  }, [groups, metric, scale]);
-  const anyBand = groups.some(showsBand);
-  const anyReference = panels.some((panel) => panel.referenceCurves !== null);
+  const { panels, lengthHours } = useMemo(
+    () => buildPanels(groups, metric, scale),
+    [groups, metric, scale]
+  );
+  // The legend names only what a chart on the page draws.
+  const drawn = panels.filter((panel) => panel.curves !== null);
+  const anyRunLines = drawn.some((panel) => showsRunLines(panel.group));
+  const anyBand = drawn.some((panel) => showsBand(panel.group));
+  const anyReference = panels.some((panel) => panel.reference !== null);
+  const anyUnrecorded = drawn.some((panel) => panel.group.steps === null);
   const xMarks = dayTicks(lengthHours);
 
   return (
@@ -124,7 +103,7 @@ export default function ScenarioCurves({
       </fieldset>
 
       <div className="scenario_curves_grid">
-        {panels.map(({ group, curves, top, referenceCurves }) => {
+        {panels.map(({ group, curves, drawnAt, top, reference }) => {
           const title = titles.get(group.key) ?? '';
           const runs = `${group.n} ${group.n === 1 ? 'run' : 'runs'}`;
           return (
@@ -175,10 +154,11 @@ export default function ScenarioCurves({
                       {hour / 24}
                     </text>
                   ))}
+                  {/* Left of the first mark: under the last one it collided. */}
                   <text
                     className="scenario_curve_label"
-                    x={PLOT.width - PLOT.right}
-                    y={PLOT.height - 1}
+                    x={PLOT.left - 8}
+                    y={PLOT.height - 8}
                     textAnchor="end"
                   >
                     days
@@ -190,8 +170,8 @@ export default function ScenarioCurves({
                         curves.times,
                         curves.min,
                         curves.max,
-                        envelopeIndexes(curves.min),
-                        envelopeIndexes(curves.max),
+                        drawnAt,
+                        drawnAt,
                         lengthHours,
                         top
                       )}
@@ -207,14 +187,18 @@ export default function ScenarioCurves({
                         d={curvePath(
                           curves.times,
                           run.values,
-                          envelopeIndexes(run.values),
+                          drawnAt,
                           lengthHours,
                           top
                         )}
                       >
                         <title>
                           {`Run ${run.simId}: ${formatCount(run.values[run.values.length - 1])} ${
-                            metric === 'new' ? 'new infections' : 'infected at the end'
+                            metric !== 'new'
+                              ? 'infected at the end'
+                              : run.values[run.values.length - 1] === 1
+                                ? 'new infection by the end of the run'
+                                : 'new infections by the end of the run'
                           }`}
                         </title>
                       </path>
@@ -225,19 +209,19 @@ export default function ScenarioCurves({
                       d={curvePath(
                         curves.times,
                         curves.median,
-                        envelopeIndexes(curves.median),
+                        drawnAt,
                         lengthHours,
                         top
                       )}
                     />
                   )}
-                  {referenceCurves && (
+                  {reference && (
                     <path
                       className="scenario_curve_reference"
                       d={curvePath(
-                        referenceCurves.times,
-                        referenceCurves.median,
-                        envelopeIndexes(referenceCurves.median),
+                        reference.curves.times,
+                        reference.curves.median,
+                        reference.drawnAt,
                         lengthHours,
                         top
                       )}
@@ -251,9 +235,11 @@ export default function ScenarioCurves({
       </div>
 
       <ul className="scenario_legend">
-        <li className="scenario_legend_item">
-          <span className="scenario_line_swatch is-run" /> One run
-        </li>
+        {anyRunLines && (
+          <li className="scenario_legend_item">
+            <span className="scenario_line_swatch is-run" /> One run
+          </li>
+        )}
         {anyBand && (
           <>
             <li className="scenario_legend_item">
@@ -278,6 +264,8 @@ export default function ScenarioCurves({
           ? 'Every chart has the same axes, so the curves can be compared.'
           : 'Every chart has its own vertical scale, to show the shape of a setting with few infections.'}{' '}
         A setting with more than 12 runs shows only its band and median.
+        {anyUnrecorded &&
+          ' Runs whose interventions are not recorded are drawn one by one, without a band.'}
         {!zoneChecked &&
           ' The runs were named in the web address and are not checked for belonging to one zone.'}
       </p>

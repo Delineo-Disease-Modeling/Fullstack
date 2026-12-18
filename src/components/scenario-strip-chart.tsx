@@ -27,7 +27,7 @@ export function formatCount(value: number): string {
 export function describeRun(run: RunSummary): string {
   const peak =
     run.peakInfected > 0
-      ? `Most infected at once: ${formatCount(run.peakInfected)}, on day ${(run.peakHour / 24).toFixed(1)}${run.peakNotReached ? ' (end of the run)' : ''}`
+      ? `Most infected at once: ${formatCount(run.peakInfected)}, on day ${(run.peakHour / 24).toFixed(1)}${run.peakNotReached ? ' (within the last 24 hours)' : ''}`
       : 'Nobody infected at once besides the start';
   return [
     `Run ${run.simId}`,
@@ -168,9 +168,9 @@ export default function ScenarioStripChart({
       </ul>
       <p className="scenario_rules">
         A row is a set of runs with the same interventions, closed places,
-        disease, DMP mode, number of people infected at the start and length.
-        The disease matrix and the random seed are not recorded in a run, so
-        they are not compared. Click a dot to open the run.
+        disease, DMP mode, random seed setting, number of people simulated and
+        infected at the start, and length. The disease matrix is not recorded in
+        a run, so it is not compared. Click a dot to open the run.
         {anySingle &&
           ' A row with one run shows one random draw; the same settings can end very differently.'}
         {!zoneChecked &&

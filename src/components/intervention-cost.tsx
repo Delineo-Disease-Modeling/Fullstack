@@ -10,6 +10,7 @@ import {
   describeAverted,
   describeHoursPerResident,
   formatCount,
+  formatPersonHours,
   looksUnfinished,
   PERSON_HOUR_EXPLANATION
 } from '@/lib/intervention-cost';
@@ -79,12 +80,12 @@ function Numbers({ cost }: { cost: Cost }) {
     <dl className="intervention_cost_grid">
       <Item
         label="Kept home by lockdown"
-        value={`${formatCount(cost.lockdownHours)} person-hours`}
+        value={formatPersonHours(cost.lockdownHours)}
         detail={describeHoursPerResident(cost.lockdownHours, cost.residents)}
       />
       <Item
         label="Kept home by self-isolation"
-        value={`${formatCount(cost.selfIsolationHours)} person-hours`}
+        value={formatPersonHours(cost.selfIsolationHours)}
         detail={describeHoursPerResident(
           cost.selfIsolationHours,
           cost.residents

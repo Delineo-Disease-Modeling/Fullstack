@@ -127,6 +127,28 @@ export function visibleZones(
   });
 }
 
+/**
+ * What stands where the list would be when no zone is listed. `matching` are the
+ * zones the filter lets through; one of those can be missing from the list only
+ * because it is still being counted or has no saved runs, which is not the same
+ * as not matching.
+ */
+export function emptyListMessage(
+  zones: readonly ZoneEntry[],
+  matching: readonly ZoneEntry[],
+  counts: RunCounts,
+  query: string
+): string {
+  if (zones.length === 0) return 'The site lists no zones.';
+  if (matching.length === 0) return 'No zone matches.';
+  if (matching.some((zone) => countOf(zone, counts) === undefined)) {
+    return 'Counting the saved runs...';
+  }
+  return query.trim() === ''
+    ? 'No zone has saved runs yet.'
+    : 'No matching zone has saved runs.';
+}
+
 /** How many zones are known to have no saved runs. */
 export function emptyZoneCount(
   zones: readonly ZoneEntry[],

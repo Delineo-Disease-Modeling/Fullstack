@@ -387,6 +387,25 @@ test('formatShare rounds to whole percent and never shows a nonzero share as 0%'
   assert.equal(formatShare(Number.NaN, 5), '');
 });
 
+test('formatPerPlace never writes an average above zero as 0', () => {
+  const { formatPerPlace } = categoryModule;
+  // One infection among 30 places is 0.033 per place.
+  assert.equal(formatPerPlace(1 / 30), '<0.1');
+  assert.equal(formatPerPlace(0.04999), '<0.1');
+  assert.equal(formatPerPlace(0.05), '0.1');
+  assert.equal(formatPerPlace(0.26), '0.3');
+  assert.equal(formatPerPlace(3), '3');
+  assert.equal(formatPerPlace(12.04), '12');
+  assert.equal(formatPerPlace(1234.5), '1,234.5');
+  // Exactly none stays 0, and no places means no average.
+  assert.equal(formatPerPlace(0), '0');
+  assert.equal(formatPerPlace(-0), '0');
+  assert.equal(formatPerPlace(null), '');
+  assert.equal(formatPerPlace(Number.NaN), '');
+  assert.equal(formatPerPlace(Number.POSITIVE_INFINITY), '');
+  assert.equal(formatPerPlace(-1), '');
+});
+
 test('describeMix gives the total and the biggest group of places', () => {
   const { describeMix } = categoryModule;
   const mix = describeMix(summarizeSettings(threeDays, catalog));
@@ -497,6 +516,27 @@ test('changeSeries gives the day by day change and refuses mismatched series', (
   // The shared y limit: the tallest day across both runs.
   assert.equal(tallestDay(base, next), 7);
   assert.equal(tallestDay([], []), 0);
+});
+
+test('the count axis ends on four equal whole steps at or above the data', () => {
+  const { countAxisTop } = categoryModule;
+  assert.equal(countAxisTop(1752), 2000);
+  assert.equal(countAxisTop(2000), 2000);
+  assert.equal(countAxisTop(2001), 2400);
+  assert.equal(countAxisTop(8101), 10000);
+  assert.equal(countAxisTop(5), 8);
+  assert.equal(countAxisTop(0), 4);
+  assert.equal(countAxisTop(Number.NaN), 4);
+  assert.equal(countAxisTop(Number.POSITIVE_INFINITY), 4);
+  for (let largest = 1; largest <= 20000; largest += 1) {
+    const top = countAxisTop(largest);
+    const step = top / 4;
+    assert.ok(top >= largest, `${largest}`);
+    assert.ok(Number.isInteger(step), `${largest}`);
+    assert.match(String(step), /^(1|15|2|25|3|4|5|6|8)0*$/, `${largest}`);
+    // The tallest bar fills most of the chart.
+    assert.ok(largest <= 4 || largest / top >= 0.625, `${largest}`);
+  }
 });
 
 test('formatChange and formatPercentChange always show a sign for a change', () => {
@@ -657,4 +697,25 @@ test('categoryCoverage tells a run without categories from one whose categories 
     'none'
   );
   assert.equal(categoryCoverage([]), 'none');
+});
+
+test('a category that is not text does not stop the view', () => {
+  const { categoryCoverage } = categoryModule;
+  assert.equal(categoryCoverage([place('a', 7225)]), 'none');
+  assert.equal(categoryCoverage([place('a', 7225), place('b', RESTAURANT)]), 'grouped');
+});
+
+test('less than all is never written as 100%', () => {
+  const { formatShare, formatPercentChange } = categoryModule;
+  assert.equal(formatShare(10827, 10828), '>99%');
+  assert.equal(formatShare(995, 1000), '>99%');
+  assert.equal(formatShare(994, 1000), '99%');
+  assert.equal(formatShare(10828, 10828), '100%');
+  assert.equal(formatPercentChange(-10827, 10828), '−99.9%');
+  assert.equal(formatPercentChange(-17753, 17754), '−99.9%');
+  assert.equal(formatPercentChange(-995, 1000), '−99.5%');
+  assert.equal(formatPercentChange(-994, 1000), '−99%');
+  assert.equal(formatPercentChange(-1000, 1000), '−100%');
+  // A rise has no such ceiling.
+  assert.equal(formatPercentChange(996, 1000), '+100%');
 });

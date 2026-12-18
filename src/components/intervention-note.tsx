@@ -26,6 +26,11 @@ export default function InterventionNote({
             <span className="intervention_note_number">{index + 1}</span>
             <span>
               {marker.time === 0 ? 'From the start' : `Hour ${marker.time}`}
+              {/* The chart of one place begins when someone is first there; a
+                  change before that is drawn at its left edge. */}
+              {marker.time > 0 &&
+                marker.at > marker.time &&
+                ' (before this chart starts)'}
               {': '}
               {marker.text}
             </span>

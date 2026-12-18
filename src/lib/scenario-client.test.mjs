@@ -415,3 +415,13 @@ test('cancelling part-way through a long queue skips the rest without recursion'
   );
   assert.ok(started >= 3 && started < 30000);
 });
+
+test('a failed run read does not repeat the run number the page prints', async () => {
+  for (const [status, body] of [[500, {}], [200, {}]]) {
+    const failed = fakeFetch(() => reply(status, body));
+    await assert.rejects(fetchRunChart(4321, undefined, failed), (error) => {
+      assert.ok(!error.message.includes('4321'), error.message);
+      return true;
+    });
+  }
+});

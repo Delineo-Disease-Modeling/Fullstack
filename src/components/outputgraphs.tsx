@@ -832,13 +832,14 @@ export default function OutputGraphs({
 
   // The lines for a run's interventions, within the hours that chart plots. In a
   // chart that overlays the baseline on the selected run, the lines are the
-  // selected run's.
+  // selected run's, up to the hour that run ended.
   const markersFor = (id: number | null | undefined, data: DataPoint[]) =>
     id == null || !(id in interventionsBySim)
       ? []
       : interventionMarkers(
-          { interventions: interventionsBySim[id] },
-          data.map((point) => point.time)
+          { interventions: interventionsBySim[id].interventions },
+          data.map((point) => point.time),
+          interventionsBySim[id].until
         );
   const splitChartSimId = (key: ScenarioKey) =>
     key === 'baseline'

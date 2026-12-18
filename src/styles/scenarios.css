@@ -53,9 +53,12 @@
   margin: 0;
 }
 
+/* The site's styles lay every list out as a row (navbar.css). */
 .scenario_unread {
+  display: block;
   margin: 0;
   padding-left: 18px;
+  list-style: disc;
   color: var(--color-text-main);
   font-size: 14px;
   line-height: 1.6;
@@ -93,6 +96,8 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+  /* A variant can be named with one long word. */
+  overflow-wrap: anywhere;
 }
 
 .scenario_row_stats {
@@ -136,7 +141,8 @@
   outline-offset: 1px;
 }
 
-/* The tooltip: the lines of data-tip, above the dot. */
+/* The tooltip: the lines of data-tip, above the dot, wrapped so that a long
+   one stays on the page. */
 .scenario_dot:hover::after,
 .scenario_dot:focus-visible::after {
   content: attr(data-tip);
@@ -150,7 +156,9 @@
   color: var(--color-text-light);
   font-size: 12px;
   line-height: 1.4;
-  white-space: pre;
+  white-space: pre-line;
+  width: max-content;
+  max-width: 280px;
   transform: translateX(-12%);
   pointer-events: none;
 }
@@ -280,8 +288,39 @@
     margin: 4px 7px;
   }
 
+  .scenario_dot:hover::after,
+  .scenario_dot:focus-visible::after {
+    max-width: 45vw;
+  }
+
   .scenario_axis_track {
     margin: 0 7px;
+  }
+
+  /* On a phone the run, its settings and its new infections show at once;
+     the other columns scroll, wide enough not to wrap word by word. */
+  .scenario_table th,
+  .scenario_table td {
+    padding-right: 8px;
+  }
+
+  .scenario_table tbody th,
+  .scenario_table thead .scenario_number {
+    white-space: normal;
+  }
+
+  .scenario_table td:nth-child(2),
+  .scenario_table td:nth-child(4) {
+    min-width: 9em;
+  }
+
+  /* A variant can be named with one long word. */
+  .scenario_table td:nth-child(2) {
+    overflow-wrap: anywhere;
+  }
+
+  .scenario_table td:nth-child(5) {
+    min-width: 6.5em;
   }
 }
 
@@ -294,9 +333,20 @@
   min-width: 0;
 }
 
+/* The site's switches clip what does not fit; on a narrow phone the buttons of
+   these go one above the other instead. */
+.scenario_curves .hotspot_view_toggle {
+  flex-wrap: wrap;
+}
+
+.scenario_curves .hotspot_view_toggle_button {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
 .scenario_curves_grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 14px 18px;
 }
 
@@ -316,6 +366,7 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .scenario_curve_title .scenario_muted {

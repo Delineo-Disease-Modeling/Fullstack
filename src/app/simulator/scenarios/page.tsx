@@ -6,19 +6,19 @@ import { Suspense, useMemo, useState } from 'react';
 import ScenarioCurves from '@/components/scenario-curves';
 import ScenarioRunTable from '@/components/scenario-run-table';
 import ScenarioZonePicker from '@/components/scenario-zone-picker';
-import ScenarioStripChart, {
-  formatCount
-} from '@/components/scenario-strip-chart';
+import ScenarioStripChart from '@/components/scenario-strip-chart';
 import Button from '@/components/ui/button';
 import {
   commonFacts,
   formatDuration,
   formatInfectedAtStart,
+  formatPeopleSimulated,
   groupRuns,
   PAGE_STEP,
   parseScenarioTarget,
   type RunSummary,
   rowTitles,
+  targetKey,
   variesAcross
 } from '@/lib/scenario-runs';
 import { type EntryState, useScenarioRuns } from '@/lib/use-scenario-runs';
@@ -57,7 +57,11 @@ function Scenarios() {
     () => parseScenarioTarget(params.get('zone'), params.get('runs')),
     [params]
   );
-  const [more, setMore] = useState(PAGE_STEP);
+  // How far "Show more" was taken, and for which zone: the page stays mounted
+  // when the address changes, and another zone starts at its first page.
+  const [paged, setPaged] = useState({ key: '', count: PAGE_STEP });
+  const key = targetKey(target);
+  const more = paged.key === key ? paged.count : PAGE_STEP;
   // Runs named in the address are all read (at most MAX_EXPLICIT_RUNS); a zone's
   // saved runs are read newest first, PAGE_STEP at a time.
   const limit = target.kind === 'runs' ? target.simIds.length : more;
@@ -90,9 +94,13 @@ function Scenarios() {
     [groups]
   );
   const common = commonFacts(groups);
-  const settingsCount = groups.length;
+  // Runs whose interventions are not recorded are not counted as a setting.
+  const settingsCount = groups.filter((group) => group.steps !== null).length;
 
   if (phase === 'idle') {
+    // Idle is also the first render of a named zone or runs; the picker there
+    // would flash and ask the site for its zone list.
+    if (target.kind !== 'none') return <Status label="Loading..." />;
     return (
       <div className="sim_container sim_run_container">
         <div className="sim_run_shell">
@@ -116,16 +124,18 @@ function Scenarios() {
       : `${saved.length} ${saved.length === 1 ? 'run' : 'runs'}`
   );
   if (summaries.length > 0) {
-    facts.push(
-      `${settingsCount} ${settingsCount === 1 ? 'setting' : 'settings'}`
-    );
+    if (settingsCount > 0) {
+      facts.push(
+        `${settingsCount} ${settingsCount === 1 ? 'setting' : 'settings'}`
+      );
+    }
     if (common.lengthHours !== null) {
       facts.push(formatDuration(common.lengthHours));
     }
     if (common.virus !== null) facts.push(common.virus);
     if (common.seeded !== null) facts.push(formatInfectedAtStart(common.seeded));
     if (common.population !== null) {
-      facts.push(`${formatCount(common.population)} people simulated`);
+      facts.push(formatPeopleSimulated(common.population));
     }
   }
 
@@ -168,7 +178,8 @@ function Scenarios() {
 
         {reading > 0 && (
           <output className="scenario_progress">
-            Read {shown.length - reading} of {shown.length} runs...
+            Read {summaries.length} of {shown.length}{' '}
+            {shown.length === 1 ? 'run' : 'runs'}...
           </output>
         )}
 
@@ -241,7 +252,7 @@ function Scenarios() {
             </p>
             <Button
               variant="secondary"
-              onClick={() => setMore((count) => count + PAGE_STEP)}
+              onClick={() => setPaged({ key, count: more + PAGE_STEP })}
             >
               Show {Math.min(PAGE_STEP, saved.length - shown.length)} more
             </Button>

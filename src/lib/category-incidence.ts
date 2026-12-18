@@ -26,7 +26,7 @@ const NO_CATEGORY = 'Uncategorized';
 // How well a run's place categories fit the grouping table:
 // 'grouped' when at least one place lands in a group of its own, 'unrecognized'
 // when places have category names but none of them is in the table, 'none'
-// when no place has a category at all.
+// when no place has a category title that is text.
 export type CategoryCoverage = 'grouped' | 'unrecognized' | 'none';
 
 export function categoryCoverage(
@@ -35,7 +35,9 @@ export function categoryCoverage(
   let anyName = false;
   for (const place of catalog) {
     if (placeGroupOf(place.category) !== 'other') return 'grouped';
-    const name = place.category.trim();
+    // The category comes from the zone's data file and may not be text.
+    const name =
+      typeof place.category === 'string' ? place.category.trim() : '';
     if (name !== '' && name !== NO_CATEGORY) anyName = true;
   }
   return anyName ? 'unrecognized' : 'none';
@@ -288,8 +290,9 @@ export function rankRows(summary: SettingsSummary): SettingRow[] {
 
 /**
  * A share as text: whole percent, "<1%" for a share above zero that would
- * round to nothing, and "0%" only for exactly none. null (no total to take a
- * share of) gives an empty string.
+ * round to nothing, ">99%" for less than all that would round to everything,
+ * and "0%" and "100%" only for exactly none and exactly all. null (no total to
+ * take a share of) gives an empty string.
  */
 export function formatShare(part: number, whole: number): string {
   if (!(whole > 0) || !(part >= 0)) return '';
@@ -297,7 +300,23 @@ export function formatShare(part: number, whole: number): string {
   // part * 100 first, then one division: for whole numbers 57 of 200 is
   // exactly 28.5 (57 / 200 * 100 is 28.499999999999996) and rounds up.
   const percent = (part * 100) / whole;
-  return percent < 0.5 ? '<1%' : `${Math.round(percent)}%`;
+  if (percent < 0.5) return '<1%';
+  return part < whole && percent >= 99.5 ? '>99%' : `${Math.round(percent)}%`;
+}
+
+/**
+ * The average infections per place as text: one decimal at most, "<0.1" for an
+ * average above zero that would round to nothing, and "0" only for exactly
+ * none. null (a setting without places) gives an empty string.
+ */
+export function formatPerPlace(perPlace: number | null): string {
+  if (perPlace === null || !Number.isFinite(perPlace) || perPlace < 0) {
+    return '';
+  }
+  // Also negative zero, which would be written "-0".
+  if (perPlace === 0) return '0';
+  const text = perPlace.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  return text === '0' ? '<0.1' : text;
 }
 
 export type MixHeadline = {
@@ -406,6 +425,26 @@ export function tallestDay(
   return tallest;
 }
 
+// Step sizes within a power of ten that read well. Finer than 1, 2, 5, which
+// could leave more than half of a chart empty.
+const AXIS_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+
+/**
+ * The top of a count axis that reaches `largest`: four equal whole steps, so
+ * the five marks are evenly spaced. A top at the largest value itself gives
+ * marks like 0, 450, 900, 1350, 1752.
+ */
+export function countAxisTop(largest: number): number {
+  if (!Number.isFinite(largest) || largest <= 4) return 4;
+  for (let decade = 1; ; decade *= 10) {
+    for (const times of AXIS_STEPS) {
+      const step = times * decade;
+      // 1.5 and 2.5 are whole only from the tens on.
+      if (Number.isInteger(step) && 4 * step >= largest) return 4 * step;
+    }
+  }
+}
+
 /** A change with its sign: "+3", "−4" (a real minus sign), "0". */
 export function formatChange(value: number): string {
   if (!Number.isFinite(value)) return '';
@@ -416,8 +455,10 @@ export function formatChange(value: number): string {
 
 /**
  * A change relative to its reference as text: "+12%", "−8%", "0%"; "+<1%" or
- * "−<1%" for a change that would round to nothing; an empty string when there
- * is no reference to compare with (a reference of zero has no percentage).
+ * "−<1%" for a change that would round to nothing; one decimal, cut off, for a
+ * drop that would round to "−100%" although something is left ("−99.9%"); an
+ * empty string when there is no reference to compare with (a reference of zero
+ * has no percentage).
  * Takes the two whole numbers, not a ratio, so a change of exactly half a
  * percent rounds up like formatShare does.
  */
@@ -426,5 +467,9 @@ export function formatPercentChange(change: number, reference: number): string {
   if (change === 0) return '0%';
   const sign = change > 0 ? '+' : '−';
   const magnitude = (Math.abs(change) * 100) / reference;
-  return magnitude < 0.5 ? `${sign}<1%` : `${sign}${Math.round(magnitude)}%`;
+  if (magnitude < 0.5) return `${sign}<1%`;
+  if (change < 0 && -change < reference && magnitude >= 99.5) {
+    return `${sign}${Math.floor(magnitude * 10) / 10}%`;
+  }
+  return `${sign}${Math.round(magnitude)}%`;
 }

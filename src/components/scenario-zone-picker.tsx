@@ -8,6 +8,7 @@ import {
   describeCreated,
   describeRunCount,
   describeZone,
+  emptyListMessage,
   emptyZoneCount,
   FILTER_FROM,
   filterZones,
@@ -106,13 +107,7 @@ export default function ScenarioZonePicker() {
 
           {listed.length === 0 && (
             <p className="scenario_muted">
-              {zones.length === 0
-                ? 'The site lists no zones.'
-                : query.trim() !== ''
-                  ? 'No zone matches.'
-                  : counting > 0
-                    ? 'Counting the saved runs...'
-                    : 'No zone has saved runs yet.'}
+              {emptyListMessage(zones, matching, counts, query)}
             </p>
           )}
 

@@ -7,6 +7,7 @@ const {
   describeCreated,
   describeRunCount,
   describeZone,
+  emptyListMessage,
   emptyZoneCount,
   filterZones,
   parseZoneList,
@@ -255,4 +256,20 @@ test('whatever the site sends, parsing never throws and every zone is usable (30
     assert.doesNotThrow(() => visibleZones(zones, {}, false));
     assert.doesNotThrow(() => filterZones(zones, 'zone'));
   }
+});
+
+test('an empty list does not say that nothing matches when something does', () => {
+  const zones = [zone(1, { name: 'Zone 9' }), zone(2, { name: 'Other' })];
+  const match = filterZones(zones, 'zone 9');
+  const say = (counts, query) =>
+    emptyListMessage(zones, query ? match : zones, counts, query);
+  // The matching zone is still being counted.
+  assert.equal(say({}, 'zone 9'), 'Counting the saved runs...');
+  assert.equal(say({ 2: 3 }, 'zone 9'), 'Counting the saved runs...');
+  // It has no saved runs, so it is hidden.
+  assert.equal(say({ 1: 0, 2: 3 }, 'zone 9'), 'No matching zone has saved runs.');
+  assert.equal(say({ 1: 0, 2: 0 }, ''), 'No zone has saved runs yet.');
+  assert.equal(say({ 1: 0 }, ''), 'Counting the saved runs...');
+  assert.equal(emptyListMessage(zones, [], {}, 'xyz'), 'No zone matches.');
+  assert.equal(emptyListMessage([], [], {}, ''), 'The site lists no zones.');
 });

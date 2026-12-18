@@ -104,9 +104,12 @@
   font-weight: 600;
 }
 
+/* The site's styles lay every list out as a row (navbar.css). */
 .settings_groups ul {
+  display: block;
   margin: 6px 0 0;
   padding-left: 18px;
+  list-style: disc;
   line-height: 1.5;
 }
 
@@ -161,7 +164,25 @@
 /* Two charts side by side on a wide panel, one above the other on a narrow one. */
 .settings_pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 14px 18px;
   min-width: 0;
+}
+
+/* On a phone the setting names wrap, so that the numbers next to them show
+   without scrolling the table sideways. */
+@media (max-width: 720px) {
+  .settings_table th,
+  .settings_table td {
+    padding: 5px 6px;
+  }
+
+  .settings_table thead th,
+  .settings_table tbody th {
+    white-space: normal;
+  }
+
+  .settings_table tbody th {
+    min-width: 9em;
+  }
 }

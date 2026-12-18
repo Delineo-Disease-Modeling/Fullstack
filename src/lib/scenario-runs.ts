@@ -75,9 +75,15 @@ export type RunSummary = {
   // The disease and its variants, for example "COVID-19 Delta"; '' when the run
   // does not say.
   virus: string;
+  // The same, kept apart, so that a variant named with a comma is not read as
+  // two variants.
+  virusKey: string;
   // How the disease course was chosen ("auto", "required", "off"); '' when the
   // run does not say.
   dmpMode: string;
+  // The "Random Seed" setting as the run records it ("random", or
+  // "deterministic:<n>" for a fixed seed); '' when the run does not say.
+  seedMode: string;
 };
 
 export type SummarizeResult =
@@ -200,16 +206,26 @@ export function readScheduleKey(
   return changes.join(';');
 }
 
+// The simulator writes the closed places as a list. Anything else there is not
+// "none": what was closed is then unknown.
+function closedPlacesUnreadable(metadata: unknown): boolean {
+  if (!isRecord(metadata)) return false;
+  const closed = metadata.disabled_poi_ids;
+  return closed !== undefined && closed !== null && !Array.isArray(closed);
+}
+
 /**
  * What a run records about its model besides the interventions: which places
- * were closed, the disease with its variants, and the DMP mode. Runs that
- * differ in any of them are not the same setting. The disease matrix and the
- * random seed are not recorded in a run's metadata, so they cannot be compared.
+ * were closed, the disease with its variants, the DMP mode and the random seed
+ * setting. Runs that differ in any of them are not the same setting. The
+ * disease matrix is not recorded in a run's metadata, so it cannot be compared.
  */
 export function readModel(metadata: unknown): {
   closedIds: string[];
   virus: string;
+  virusKey: string;
   dmpMode: string;
+  seedMode: string;
 } {
   const record = isRecord(metadata) ? metadata : {};
   const closed = new Set<string>();
@@ -227,10 +243,20 @@ export function readModel(metadata: unknown): {
         .map((v) => v.trim())
         .sort()
     : [];
+  const behavior = record.random_seed_behavior;
   return {
     closedIds: [...closed].sort(),
     virus: [disease, variants.join(', ')].filter((part) => part !== '').join(' '),
-    dmpMode: typeof record.dmp_mode === 'string' ? record.dmp_mode.trim() : ''
+    virusKey: JSON.stringify([disease, ...variants]),
+    dmpMode: typeof record.dmp_mode === 'string' ? record.dmp_mode.trim() : '',
+    seedMode:
+      typeof behavior === 'string' && behavior.trim() !== ''
+        ? behavior.trim()
+        : record.randseed === true
+          ? 'random'
+          : record.randseed === false
+            ? 'deterministic'
+            : ''
   };
 }
 
@@ -336,7 +362,7 @@ export function summarizeRun(saved: SavedRun, chart: unknown): SummarizeResult {
   // readRunOutcome has already required a stated, consistent count; this is the
   // same reader, so the number is the one it checked.
   const seeded = readSeededCount(metadata);
-  if (seeded === null) {
+  if (seeded === null || closedPlacesUnreadable(metadata)) {
     return { ok: false, reason: 'unreadable' };
   }
   // Susceptible is a count at every hour (readRunOutcome checked it), so the
@@ -381,14 +407,17 @@ export type RunGroup = {
   population: number;
   closedIds: string[];
   virus: string;
+  virusKey: string;
   dmpMode: string;
+  seedMode: string;
   // Fewest new infections first; ties by run number.
   runs: RunSummary[];
   n: number;
   min: number;
   max: number;
   // Only for three or more runs; two runs have no middle worth quoting. Not
-  // rounded: the middle of four runs can be a half.
+  // rounded: the middle of four runs can be a half. null too for runs whose
+  // settings are not recorded: they may not be runs of one setting.
   median: number | null;
 };
 
@@ -398,15 +427,16 @@ export function groupKey(run: RunSummary): string {
     run.steps === null || run.settingsKey === null
       ? 'not recorded'
       : run.settingsKey;
-  return [
+  return JSON.stringify([
     settings,
     run.seeded,
     run.lengthHours,
     run.population,
-    run.closedIds.join(','),
-    run.virus,
-    run.dmpMode
-  ].join('#');
+    run.closedIds,
+    run.virusKey,
+    run.dmpMode,
+    run.seedMode
+  ]);
 }
 
 function formatNumber(value: number): string {
@@ -459,6 +489,7 @@ function compareGroups(a: RunGroup, b: RunGroup): number {
     a.population - b.population ||
     a.virus.localeCompare(b.virus) ||
     a.dmpMode.localeCompare(b.dmpMode) ||
+    a.seedMode.localeCompare(b.seedMode) ||
     a.key.localeCompare(b.key)
   );
 }
@@ -486,12 +517,17 @@ export function groupRuns(runs: readonly RunSummary[]): RunGroup[] {
       population: first.population,
       closedIds: first.closedIds,
       virus: first.virus,
+      virusKey: first.virusKey,
       dmpMode: first.dmpMode,
+      seedMode: first.seedMode,
       runs: sorted,
       n: sorted.length,
       min: values[0],
       max: values[values.length - 1],
-      median: sorted.length >= 3 ? medianOfSorted(values) : null
+      median:
+        sorted.length >= 3 && first.steps !== null
+          ? medianOfSorted(values)
+          : null
     });
   }
   return groups.sort(compareGroups);
@@ -503,6 +539,7 @@ export type Varies = {
   population: boolean;
   virus: boolean;
   dmpMode: boolean;
+  seedMode: boolean;
 };
 
 /** What differs from group to group besides the interventions. */
@@ -514,7 +551,8 @@ export function variesAcross(groups: readonly RunGroup[]): Varies {
     length: distinct((group) => group.lengthHours),
     population: distinct((group) => group.population),
     virus: distinct((group) => group.virus),
-    dmpMode: distinct((group) => group.dmpMode)
+    dmpMode: distinct((group) => group.dmpMode),
+    seedMode: distinct((group) => group.seedMode)
   };
 }
 
@@ -529,6 +567,10 @@ export function formatDuration(hours: number): string {
 
 export function formatInfectedAtStart(count: number): string {
   return `${count.toLocaleString('en-US')} ${count === 1 ? 'person' : 'people'} infected at the start`;
+}
+
+export function formatPeopleSimulated(count: number): string {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'person' : 'people'} simulated`;
 }
 
 /**
@@ -551,10 +593,13 @@ export function rowTitle(group: RunGroup, varies: Varies): string {
   if (varies.dmpMode && group.dmpMode !== '') {
     parts.push(`DMP mode ${group.dmpMode}`);
   }
+  if (varies.seedMode && group.seedMode !== '') {
+    parts.push(group.seedMode === 'random' ? 'random seed' : 'fixed seed');
+  }
   if (varies.length) parts.push(formatDuration(group.lengthHours));
   if (varies.seeded) parts.push(formatInfectedAtStart(group.seeded));
   if (varies.population) {
-    parts.push(`${group.population.toLocaleString('en-US')} people simulated`);
+    parts.push(formatPeopleSimulated(group.population));
   }
   const label = settingsLabel(group.steps);
   return parts.length === 0 ? label : `${label} · ${parts.join(' · ')}`;
